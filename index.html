@@ -36,7 +36,7 @@
     display: flex;
     gap: 18px;
     width: 100%;
-    max-width: 920px;
+    max-width: 1140px;
     align-items: flex-start;
   }
 
@@ -411,11 +411,35 @@
   .goal-row b { width: 44px; color: var(--muted); }
   .goal { padding: 3px 7px; border-radius: 6px; border: 1px solid var(--border); filter: grayscale(1); opacity: 0.35; }
   .goal.on { filter: none; opacity: 1; border-color: var(--good); color: var(--good); }
+  .log-side { width: 280px; flex-shrink: 0; position: sticky; top: 16px; }
+  .log-side .log-panel { height: 620px; }
+  .sidebar { width: 300px; }
+  @media (max-width: 1000px) {
+    .layout { flex-direction: column; align-items: center; }
+    .main { order: 1; width: 100%; }
+    .log-side { order: 2; width: 100%; max-width: 480px; position: static; }
+    .log-side .log-panel { height: 260px; }
+    .sidebar { order: 3; width: 100%; max-width: 480px; }
+    .timeline-panel { height: 320px; position: static; }
+  }
+  #copyBtn { display: block; width: 100%; margin-bottom: 10px; }
+  .over-box { max-height: 90vh; overflow-y: auto; }
 </style>
 </head>
 <body>
   <div class="layout">
-    <!-- LEFT: Main game -->
+    <!-- LEFT: Life log -->
+    <div class="log-side">
+      <div class="log-panel">
+        <div class="log-header">
+          <span>Life Log</span>
+          <span id="attemptCount">0 attempts</span>
+        </div>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+
+    <!-- CENTER: Main game -->
     <div class="main">
       <header>
         <h1>FAIL LIFE</h1>
@@ -464,19 +488,12 @@
         <button class="action" data-act="house" style="grid-column: 1 / -1;">Buy a House ($1,500)</button>
       </div>
 
-      <div class="log-panel">
-        <div class="log-header">
-          <span>Life Log</span>
-          <span id="attemptCount">0 attempts</span>
-        </div>
-        <div class="log" id="log"></div>
-      </div>
 
       <div class="controls">
         <button class="ctrl" id="endDayBtn">End Day Early</button>
       </div>
       <div class="hint">3 actions per day. After the 3rd (or End Day), a new day begins.</div>
-      <div class="hint">Fail Life · v0.0.6</div>
+      <div class="hint">Fail Life · v0.0.8</div>
     </div>
 
     <!-- RIGHT: Social timeline -->
@@ -493,9 +510,10 @@
 
   <div class="game-over" id="gameOver">
     <div class="over-box">
-      <h2>GAME OVER</h2>
+      <h2>OBITUARY</h2>
       <p id="overMsg">Hope hit zero. You stopped trying.</p>
       <div class="over-stats" id="overStats"></div>
+      <button class="ctrl" id="copyBtn">Copy obituary</button>
       <button id="restartBtn">Try Again (Why Not)</button>
     </div>
   </div>
@@ -968,7 +986,7 @@ function reset() {
   updateUI();
 }
 
-// ===== v0.0.6: real wins, rent, life events =====
+// ===== v0.0.8: real wins, rent, life events =====
 const CAST = {
   mike: { user: 'OldCollegeFriend', handle: '@mike_gotpromoted', avatar: 'M' },
   ex: { user: 'Ex', handle: '@notlookingback', avatar: 'E' },
@@ -1130,10 +1148,11 @@ function burnout() {
   eventBox.classList.add('show');
 }
 
-function choose([, result, fx, next]) {
+function choose([label, result, fx, next]) {
   pending = false;
   eventBox.classList.remove('show');
   addLog(result, 'neutral');
+  if (DUMB[label]) note(DUMB[label], `${eventText.textContent} You chose “${label}.” ${result}`);
   state.hope = Math.min(100, state.hope + (fx.h || 0));
   state.money = Math.max(0, state.money + (fx.m || 0));
   state.stress = clamp(state.stress + (fx.s || 0));
@@ -1215,7 +1234,7 @@ function pickSkill() {
     updateUI();
   }];
   modal('Something finally clicked. Spend 1 skill point.',
-    [option('cha', 'Charisma'), option('int', 'Intelligence'), option('str', 'Strength know-how')]);
+    [option('cha', 'Charisma'), option('int', 'Intelligence'), option('str', 'Strength')]);
 }
 
 function competition() {
@@ -1359,6 +1378,7 @@ endGame = function (reason) {
   pending = false;
   eventBox.classList.remove('show');
   if (reason) overMsg.textContent = reason;
+  obituary(reason);
 };
 
 updateUI = function () {
@@ -1367,6 +1387,11 @@ updateUI = function () {
   if (!state.lv) return;
   const lv = state.lv;
   if (state.money >= 1000) state.goals.savings = true;
+  const peak = state.peak;
+  peak.job = Math.max(peak.job, lv.job);
+  peak.date = Math.max(peak.date, lv.date);
+  peak.house = peak.house || state.house;
+  peak.savings = peak.savings || state.goals.savings;
 
   rentEl.textContent = `$${state.rent}${state.house ? ' mortgage' : ''} in ${Math.max(0, state.rentDay - state.day)}d` + (state.strikes ? ' ⚠️' : '');
   builtEl.textContent = ['biz', 'gym', 'social', 'family'].filter(k => lv[k])
@@ -1401,8 +1426,54 @@ reset = function () {
   eventBox.classList.remove('show');
   base.reset();
   const zero = () => Object.fromEntries(Object.keys(AREAS).map(k => [k, 0]));
-  Object.assign(state, { lv: zero(), miss: zero(), rent: 60, rentDay: 5, strikes: 0, queue: [], seen: [], sk: { cha: 0, int: 0, str: 0 }, unspent: 0, house: false, goals: { savings: false, trophy: false }, steadySince: 0 });
+  Object.assign(state, { lv: zero(), miss: zero(), rent: 60, rentDay: 5, strikes: 0, queue: [], seen: [], sk: { cha: 0, int: 0, str: 0 }, unspent: 0, house: false, goals: { savings: false, trophy: false }, steadySince: 0, dumb: { score: 0, text: '' }, peak: { job: 0, date: 0, house: false, savings: false } });
   updateUI();
+};
+
+// ===== Obituary =====
+// Higher number = dumber. Sensible choices are not listed.
+const DUMB = { 'Fight it': 6, 'Blame the goose': 6, 'Say it was tofu again': 6, 'Insist it’s tofu': 5, 'Wing it': 5, 'Reply': 4, 'Post back': 4 };
+const copyBtn = document.getElementById('copyBtn');
+
+function note(score, text) {
+  const d = state.dumb;
+  if (score > d.score || (score === d.score && Math.random() < 0.5)) state.dumb = { score, text };
+}
+
+const baseLog = addLog;
+addLog = function (text, type = 'fail') {
+  baseLog(text, type);
+  if (type !== 'fail' || !state.dumb) return;
+  const score = text === BIZ_OP_FAIL ? 7
+    : DISASTERS.some(d => d[1] === text) ? 6
+    : text.startsWith('Last place') ? 5
+    : FAIL.jobWorked.includes(text) ? 3 : 1;
+  note(score, text);
+};
+
+function obituary(reason) {
+  const p = state.peak;
+  const extras = [p.house && 'owned a house, briefly', p.savings && 'saved $1,000', state.goals.trophy && 'won a bodybuilding show'].filter(Boolean);
+  const lines = [
+    `Here lies a local optimist. Lasted ${state.day} day${state.day === 1 ? '' : 's'}, tried ${state.attempts} time${state.attempts === 1 ? '' : 's'}.`,
+    `Cause of death: ${reason ? 'eviction' : 'ran out of Hope'}.`,
+    `Career peak: ${p.job ? CAREER[p.job - 1] : 'never hired'}.`,
+    `Love life: ${['nobody texted back', 'saw someone', 'had a relationship', 'went steady', 'got married'][p.date]}.`,
+    extras.length ? `Also ${extras.join(', ')}.` : 'Survived by one dying plant.',
+    `Dumbest moment: ${state.dumb.text || 'Nothing stood out. Somehow worse.'}`
+  ];
+  overStats.innerHTML = lines.map(l => `<div style="margin-bottom:8px">${l}</div>`).join('');
+  state.obit = ['FAIL LIFE', ...lines].join('\n');
+  copyBtn.textContent = 'Copy obituary';
+}
+
+copyBtn.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(state.obit);
+    copyBtn.textContent = 'Copied';
+  } catch {
+    copyBtn.textContent = 'Copy failed. Select the text instead.';
+  }
 };
 
 // wire buttons
