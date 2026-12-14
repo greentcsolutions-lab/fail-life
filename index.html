@@ -270,6 +270,8 @@
     flex: 1;
     overflow-y: auto;
     padding: 0;
+    display: flex;
+    flex-direction: column; /* normal: first child = top */
   }
 
   .post {
@@ -277,6 +279,7 @@
     border-bottom: 1px solid #252930;
     font-size: 13px;
     line-height: 1.45;
+    flex-shrink: 0;
   }
 
   .post:last-child { border-bottom: none; }
@@ -679,7 +682,8 @@ function addSocialPost(force = false) {
 
   const likes = Math.floor(Math.random() * 800) + 40;
   const comments = Math.floor(Math.random() * 60) + 2;
-  const timeLabel = state.postCount <= 3 ? 'just now' : (Math.floor(Math.random()*8)+1) + 'h';
+  // every newly added post is the most recent
+  const timeLabel = 'just now';
 
   el.innerHTML = `
     <div class="post-meta">
@@ -697,12 +701,16 @@ function addSocialPost(force = false) {
     </div>
   `;
 
-  // newest always at the top
-  timelineEl.insertBefore(el, timelineEl.firstChild);
+  // insert at the very top so newest is always first
+  if (timelineEl.firstChild) {
+    timelineEl.insertBefore(el, timelineEl.firstChild);
+  } else {
+    timelineEl.appendChild(el);
+  }
+  // drop oldest from the bottom if too many
   while (timelineEl.children.length > 25) {
     timelineEl.removeChild(timelineEl.lastChild);
   }
-  // keep view at the top so newest is visible
   timelineEl.scrollTop = 0;
 }
 
@@ -847,10 +855,20 @@ function reset() {
   timelineEl.innerHTML = '';
   gameOver.classList.remove('show');
   addLog("You wake up. Today might be different. (It will not be.)", 'neutral');
-  // seed a few posts (newest ends up on top)
+  // seed a few posts so the timeline isn't empty
+  // each add puts the new post at the top, so we seed oldest → newest
   addSocialPost(true);
   addSocialPost(true);
   addSocialPost(true);
+  // age the older posts so only the top one says "just now"
+  if (timelineEl.children[1]) {
+    const t = timelineEl.children[1].querySelector('.post-time');
+    if (t) t.textContent = '2h';
+  }
+  if (timelineEl.children[2]) {
+    const t = timelineEl.children[2].querySelector('.post-time');
+    if (t) t.textContent = '5h';
+  }
   timelineEl.scrollTop = 0;
   updateUI();
 }
