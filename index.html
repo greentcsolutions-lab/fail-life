@@ -123,7 +123,7 @@
 
   .actions {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 9px;
     margin-bottom: 14px;
   }
@@ -404,6 +404,13 @@
       position: static;
     }
   }
+  .choices { display: flex; flex-direction: column; gap: 8px; }
+  #eventModal .over-box { width: min(360px, 90vw); }
+  .goals { position: sticky; top: 0; z-index: 10; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-bottom: 14px; }
+  .goal-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 4px 0; font-size: 11px; }
+  .goal-row b { width: 44px; color: var(--muted); }
+  .goal { padding: 3px 7px; border-radius: 6px; border: 1px solid var(--border); filter: grayscale(1); opacity: 0.35; }
+  .goal.on { filter: none; opacity: 1; border-color: var(--good); color: var(--good); }
 </style>
 </head>
 <body>
@@ -414,6 +421,7 @@
         <h1>FAIL LIFE</h1>
         <div class="subtitle">You try. The universe declines.</div>
       </header>
+      <div class="goals" id="goals"></div>
 
       <div class="stats">
         <div class="stat">
@@ -438,6 +446,9 @@
           <div class="stat-label">Actions Left Today</div>
           <div class="stat-value actions-left" id="actionsLeftVal">3</div>
         </div>
+        <div class="stat"><div class="stat-label">Rent Due</div><div class="stat-value stress" id="rentVal"></div></div>
+        <div class="stat"><div class="stat-label">Built So Far</div><div class="stat-value" id="builtVal"></div></div>
+        <div class="stat" style="grid-column: 1 / -1;"><div class="stat-label">Skills</div><div class="stat-value" id="skillVal"></div></div>
       </div>
 
       <div class="actions" id="actions">
@@ -447,6 +458,10 @@
         <button class="action" data-act="gym">Go to the Gym</button>
         <button class="action" data-act="social">Try to Make a Friend</button>
         <button class="action" data-act="skill">Learn a New Skill</button>
+        <button class="action" data-act="family">Call Mom</button>
+        <button class="action" data-act="gig">Work a Gig Shift</button>
+        <button class="action" data-act="rest">Rest</button>
+        <button class="action" data-act="house" style="grid-column: 1 / -1;">Buy a House ($1,500)</button>
       </div>
 
       <div class="log-panel">
@@ -461,7 +476,7 @@
         <button class="ctrl" id="endDayBtn">End Day Early</button>
       </div>
       <div class="hint">3 actions per day. After the 3rd (or End Day), a new day begins.</div>
-      <div class="hint">Fail Life. Version 0.0.1</div>
+      <div class="hint">Fail Life · v0.0.6</div>
     </div>
 
     <!-- RIGHT: Social timeline -->
@@ -482,6 +497,14 @@
       <p id="overMsg">Hope hit zero. You stopped trying.</p>
       <div class="over-stats" id="overStats"></div>
       <button id="restartBtn">Try Again (Why Not)</button>
+    </div>
+  </div>
+
+  <div class="game-over" id="eventModal">
+    <div class="over-box">
+      <h2>LIFE HAPPENS</h2>
+      <p id="eventText"></p>
+      <div class="choices" id="eventChoices"></div>
     </div>
   </div>
 
@@ -535,19 +558,27 @@ const FAIL = {
     "Good first date. You overthink the follow-up text for 14 hours. By then they already moved on.",
     "You get a second date. Spend the whole time trying too hard. They say they'll 'let you know'."
   ],
-  biz: [
-    "Three sales. One chargeback. Platform flags the account.",
+  // Pure side-hustle failures
+  bizReject: [
     "You launch. Crickets. Your mom likes the Instagram post.",
     "A competitor launches the exact same idea the same week with better branding.",
     "You spend $180 on ads. Zero conversions. The pixel wasn't set up right.",
     "Someone steals your landing page copy and ranks higher.",
+    "Domain expires while you're figuring out taxes. Someone else buys it.",
+    "You build the whole funnel. Zero opt-ins after two weeks.",
+    "The 'hot offer' you copied is already saturated. No one bites.",
+    "You post every day for a month. Three likes total, all from bots."
+  ],
+
+  // Brief side-hustle success → then it dies
+  bizWorked: [
+    "Three sales. One chargeback. Platform flags the account.",
     "Your first customer asks for a refund because 'it didn't change their life'.",
     "You get featured on a small newsletter. Zero signups follow.",
-    "Domain expires while you're figuring out taxes. Someone else buys it.",
     "First week: 11 sales. Second week: chargebacks and a 1-star review that kills momentum.",
     "You get a wholesale order. Ship it late. They cancel the relationship and leave a public complaint.",
     "A bigger account almost signs. They ghost after the discovery call. You never hear why.",
-    "You hit $400 in a weekend. Platform changes the algorithm the next Monday. Traffic dies.",
+    "You hit a few hundred in a weekend. Platform changes the algorithm the next Monday. Traffic dies.",
     "Early customers love it. Then one loud complaint post spreads and new buyers disappear."
   ],
   gym: [
@@ -587,6 +618,9 @@ const FAIL = {
     "You finish a project you're proud of. Post it. Silence. Motivation evaporates."
   ]
 };
+
+// special skill outcome handled in code (biz op drain)
+const BIZ_OP_FAIL = "You bought a 'business opportunity'. They took almost everything you had, told you that you would fail, and refused the refund.";
 
 const DAY_END = [
   "Another day ends. Nothing particularly improved.",
@@ -629,7 +663,9 @@ let state = {
   actionsLeft: 3,
   attempts: 0,
   alive: true,
-  postCount: 0
+  postCount: 0,
+  hadSuccessToday: false,   // job or biz brief win
+  carryOver: false          // rare residual from yesterday's success
 };
 
 const hopeEl = document.getElementById('hopeVal');
@@ -672,10 +708,10 @@ function addLog(text, type = 'fail') {
   }
 }
 
-function addSocialPost(force = false) {
+function addSocialPost(force = false, custom) {
   if (!state.alive && !force) return;
 
-  const post = rand(SOCIAL_POSTS);
+  const post = custom || rand(SOCIAL_POSTS);
   state.postCount++;
 
   const el = document.createElement('div');
@@ -736,39 +772,86 @@ function doAction(type) {
   state.actionsLeft--;
   state.attempts++;
 
-  // Special handling for jobs: chance to actually get a day of work
+  // ----- JOB -----
   if (type === 'job') {
-    const gotWork = Math.random() < 0.38; // ~38% chance you get the job for a day
+    // slightly higher chance if carry-over from yesterday
+    const chance = state.carryOver ? 0.55 : 0.38;
+    const gotWork = Math.random() < chance;
 
     if (gotWork) {
-      const pay = 45 + Math.floor(Math.random() * 50); // $45–$94 for the day
+      const pay = 45 + Math.floor(Math.random() * 50);
       const msg = rand(FAIL.jobWorked);
       addLog(msg, 'fail');
       addLog(`You were paid $${pay} for the day before it ended.`, 'neutral');
 
-      // small positive effects from actually working
       state.money += pay;
-      state.hope += 4 + Math.random() * 5;   // brief hope bump
-      state.stress = Math.max(0, state.stress - (6 + Math.random() * 5)); // stress relief
-
-      // the failure still stings a little
+      state.hope += 4 + Math.random() * 5;
+      state.stress = Math.max(0, state.stress - (6 + Math.random() * 5));
       state.hope -= 3 + Math.random() * 4;
+      state.hadSuccessToday = true;
+      state.carryOver = false;
     } else {
-      // pure rejection
       const msg = rand(FAIL.jobReject);
       addLog(msg, 'fail');
-      state.hope -= 5 + Math.random() * 6;
+      state.hope -= 4 + Math.random() * 5;
       state.stress += 4 + Math.random() * 5;
       if (Math.random() < 0.25) {
         state.money -= Math.floor(Math.random() * 10) + 2;
       }
     }
+
+  // ----- SIDE HUSTLE (very low success chance) -----
+  } else if (type === 'biz') {
+    const chance = state.carryOver ? 0.18 : 0.09; // very low
+    const gotWork = Math.random() < chance;
+
+    if (gotWork) {
+      const pay = 25 + Math.floor(Math.random() * 60);
+      const msg = rand(FAIL.bizWorked);
+      addLog(msg, 'fail');
+      addLog(`You made $${pay} before it fell apart.`, 'neutral');
+
+      state.money += pay;
+      state.hope += 5 + Math.random() * 6;
+      state.stress = Math.max(0, state.stress - (5 + Math.random() * 4));
+      state.hope -= 4 + Math.random() * 5; // still stings
+      state.hadSuccessToday = true;
+      state.carryOver = false;
+    } else {
+      const msg = rand(FAIL.bizReject);
+      addLog(msg, 'fail');
+      state.hope -= 4 + Math.random() * 5;
+      state.stress += 4 + Math.random() * 5;
+      if (Math.random() < 0.4) {
+        state.money -= Math.floor(Math.random() * 20) + 5;
+      }
+    }
+
+  // ----- LEARN A SKILL (includes expensive biz-op trap) -----
+  } else if (type === 'skill') {
+    // ~10% chance of the brutal money-drain outcome if you have enough cash
+    if (state.money >= 20 && Math.random() < 0.10) {
+      const cost = Math.ceil(state.money * 0.95);
+      state.money = Math.max(0, state.money - cost);
+      addLog(BIZ_OP_FAIL, 'fail');
+      addLog(`They took $${cost}. No refund.`, 'neutral');
+      state.hope -= 8 + Math.random() * 7;
+      state.stress += 8 + Math.random() * 6;
+    } else {
+      const msg = rand(FAIL.skill);
+      addLog(msg, 'fail');
+      state.hope -= 4 + Math.random() * 5;
+      state.stress += 4 + Math.random() * 5;
+      if (Math.random() < 0.3) {
+        state.money -= Math.floor(Math.random() * 12) + 3;
+      }
+    }
+
+  // ----- everything else -----
   } else {
-    // all other actions stay pure failures
     const msg = rand(FAIL[type]);
     addLog(msg, 'fail');
-
-    state.hope -= 5 + Math.random() * 6;
+    state.hope -= 4 + Math.random() * 5;
     state.stress += 4 + Math.random() * 5;
     if (Math.random() < 0.35) {
       state.money -= Math.floor(Math.random() * 15) + 4;
@@ -795,14 +878,23 @@ function doAction(type) {
 function advanceDay() {
   addLog(rand(DAY_END), 'day');
 
+  // rare carry-over of yesterday's success (<5%)
+  if (state.hadSuccessToday && Math.random() < 0.045) {
+    state.carryOver = true;
+    addLog("Something from yesterday hasn't completely died yet. Maybe today...", 'neutral');
+  } else {
+    state.carryOver = false;
+  }
+  state.hadSuccessToday = false;
+
   state.day++;
   state.actionsLeft = 3;
   state.money = Math.max(0, state.money - (2 + Math.floor(Math.random() * 4)));
   state.stress = Math.min(100, state.stress + 2 + Math.random() * 3);
-  state.hope = Math.max(0, state.hope - (1.5 + Math.random() * 2.5));
+  state.hope = Math.max(0, state.hope - (3 + Math.random() * 3));
 
   if (state.stress > 70) {
-    state.hope -= 2;
+    state.hope -= 5;
   }
 
   // new day brings more other people's wins
@@ -819,8 +911,9 @@ function advanceDay() {
 
 function endDayEarly() {
   if (!state.alive || state.actionsLeft === 3) return;
+  state.hope -= 5 * state.actionsLeft; // quitting early costs Hope
   state.actionsLeft = 0;
-  advanceDay();
+  if (state.hope <= 0) endGame(); else advanceDay();
 }
 
 function endGame() {
@@ -850,14 +943,15 @@ function reset() {
     actionsLeft: 3,
     attempts: 0,
     alive: true,
-    postCount: 0
+    postCount: 0,
+    hadSuccessToday: false,
+    carryOver: false
   };
   logEl.innerHTML = '';
   timelineEl.innerHTML = '';
   gameOver.classList.remove('show');
   addLog("You wake up. Today might be different. (It will not be.)", 'neutral');
   // seed a few posts so the timeline isn't empty
-  // each add puts the new post at the top, so we seed oldest → newest
   addSocialPost(true);
   addSocialPost(true);
   addSocialPost(true);
@@ -873,6 +967,443 @@ function reset() {
   timelineEl.scrollTop = 0;
   updateUI();
 }
+
+// ===== v0.0.6: real wins, rent, life events =====
+const CAST = {
+  mike: { user: 'OldCollegeFriend', handle: '@mike_gotpromoted', avatar: 'M' },
+  ex: { user: 'Ex', handle: '@notlookingback', avatar: 'E' },
+  tech: { user: 'TechBro', handle: '@justshipped', avatar: 'T' },
+  gym: { user: 'GymBro', handle: '@gainsonly', avatar: 'G' },
+  mom: { user: 'Mom', handle: '@proudparent', avatar: 'P' }
+};
+
+// Each area levels 0-3. Wins are rare but stick.
+const AREAS = {
+  job: { icon: '💼', win: 'Friday comes and you still work there. This is a real job.', post: ['mike', 'hold on. who hired you??'] },
+  date: { icon: '❤️', win: 'They text back. A whole sentence. You are seeing someone.', post: ['ex', 'not jealous. just asking who that is.'] },
+  biz: { icon: '📦', win: 'A repeat customer. On purpose. The hustle pays a little every day.', post: ['tech', 'ok but what’s your churn'] },
+  gym: { icon: '💪', win: 'Two straight weeks. It stuck.', post: ['gym', 'ok. I see you.'] },
+  social: { icon: '🤝', win: 'Someone texts you first. You have a friend.', post: ['mike', 'since when do you have plans?'] },
+  skill: { icon: '🧠', win: 'It clicks. You are actually good at this.', post: ['tech', 'can you show me how you did that?'] },
+  family: { icon: '🏠', win: 'Mom believes in you. Family will cover one missed rent.', post: ['mom', 'My baby is doing SO well!!'] }
+};
+
+// Timeline replies to a failed attempt
+const REACT = {
+  job: ['mike', 'Some people just can’t keep a job. Not naming names.'],
+  date: ['ex', 'Heard someone’s still shooting their shot. Cute.'],
+  biz: ['tech', 'Not every idea needs a landing page.'],
+  gym: ['gym', 'Watched a guy quit after one set. Couldn’t be me.'],
+  social: ['mike', 'Amazing night with the whole crew!! (Everyone who matters.)'],
+  skill: ['tech', 'Learned it in a weekend. Honestly easy.'],
+  family: ['mom', 'So proud of your cousin Brayden!!'],
+  rent: ['mike', 'Love being a homeowner. No landlord, no stress.'],
+  meltdown: ['ex', 'saw something wild in the cereal aisle today']
+};
+
+FAIL.family = [
+  'Mom asks if you’ve considered what Brayden does.',
+  'She puts you on speaker. Your aunt has opinions.',
+  'The call is 40 minutes about her neighbor’s fence.',
+  'She says she’s proud of you. Then asks which job you have again.'
+];
+
+// choice: [button, result, effects, follow-up event]
+const EVENTS = {
+  sub: { text: 'A customer says you put meat on their veggie sub.', choices: [
+    ['Apologize and comp it', 'They stare, then take the free cookie.', { m: -8 }, 'niceInterview'],
+    ['Insist it’s tofu', 'It was not tofu.', { h: 4 }, 'badInterview']] },
+  niceInterview: { text: 'Your interviewer is the veggie sub customer. They remember the cookie.', choices: [
+    ['Shake their hand', 'Hired. Actually hired.', { up: 'job' }]] },
+  badInterview: { text: 'Your interviewer is the veggie sub customer. They remember everything.', choices: [
+    ['Say it was tofu again', 'Interview over in 40 seconds.', { h: -8, s: 10 }],
+    ['Confess', 'They respect it. Barely. Still no job.', { h: -2 }]] },
+  goose: { text: 'A goose follows you home and will not leave.', choices: [
+    ['Feed it', 'You now have a goose.', { m: -5 }, 'gooseGift'],
+    ['Shoo it', 'It memorizes your face.', { h: 2 }, 'gooseWar']] },
+  gooseGift: { text: 'The goose drops a stranger’s $60 at your feet.', choices: [
+    ['Keep it', 'Finders, keepers, geese.', { m: 60 }, 'owner'],
+    ['Turn it in', 'A good deed. You feel weirdly great.', { h: 12 }]] },
+  owner: { text: 'The $60 had an owner. He has a photo of you and the goose.', choices: [
+    ['Pay him back', 'Fine.', { m: -60 }],
+    ['Blame the goose', 'He is not buying it.', { s: 20 }]] },
+  gooseWar: { text: 'The goose is waiting outside before your shift.', choices: [
+    ['Fight it', 'You lose. Visibly.', { h: -8, s: 15 }],
+    ['Take the long way', 'Late. Docked pay.', { m: -20 }]] },
+  loan: { text: 'Mike offers to “invest” $100 in you.', choices: [
+    ['Take it', 'Surely no strings.', { m: 100 }, 'collect'],
+    ['Decline', 'He calls it pride. It might be.', { h: 3 }]] },
+  collect: { text: 'Mike wants $130 back. Tonight.', choices: [
+    ['Pay up', 'You pay what you can.', { m: -130 }],
+    ['Dodge him', 'He starts a thread about you.', { s: 20, post: 'Thread: lending money to “friends” 🧵' }]] },
+  resume: { text: 'Add “Excel wizard” to your résumé?', choices: [
+    ['Lie', 'Recruiters love it.', {}, 'demo'],
+    ['Stay honest', 'Zero callbacks. Clean conscience.', { s: -10 }]] },
+  demo: { text: '“Great. Show us a pivot table. Now.”', choices: [
+    ['Wing it', 'You click something with confidence.', { bluff: true }],
+    ['Fake a power outage', 'They can see your screen is on.', { h: -4 }]] },
+  ex: { text: 'Your ex texts: “u up?”', choices: [
+    ['Reply', 'You type for 40 minutes. You send “ya.”', { h: 6 }, 'screenshot'],
+    ['Block', 'Peace. Suspicious, unfamiliar peace.', { s: -12 }]] },
+  screenshot: { text: 'Your ex posted a screenshot of your reply.', choices: [
+    ['Post back', 'It does not go your way.', { h: -10, s: 10 }],
+    ['Say nothing', 'Dignity. Some.', { s: -5 }]] }
+};
+const STARTERS = ['sub', 'goose', 'loan', 'resume', 'ex'];
+
+const rentEl = document.getElementById('rentVal');
+const builtEl = document.getElementById('builtVal');
+const eventBox = document.getElementById('eventModal');
+const eventText = document.getElementById('eventText');
+const eventChoices = document.getElementById('eventChoices');
+let pending = false;
+let busy = false;  // a day is changing
+let quiet = false; // no events on a lost day
+const rnd = n => Math.floor(Math.random() * n);
+const clamp = n => Math.max(0, Math.min(100, n));
+const base = { act: doAction, day: advanceDay, end: endGame, reset: reset, ui: updateUI };
+
+function post(who, text) {
+  addSocialPost(false, { ...CAST[who], text });
+}
+
+function win(type) {
+  state.hope = Math.min(100, state.hope + 12);
+  state.miss[type] = 0;
+  if (type === 'skill') { state.unspent++; return; }
+  if (state.lv[type] >= MAX[type]) return;
+  state.lv[type]++;
+  let msg = AREAS[type].win;
+  if (type === 'job') msg = `Hired or promoted: ${CAREER[state.lv.job - 1]}.`;
+  if (type === 'date') msg = STAGE_MSG[state.lv.date - 1];
+  if (type === 'date' && state.lv.date === 3) state.steadySince = state.day;
+  addLog(`${AREAS[type].icon} ${msg}`, 'day');
+  post(...AREAS[type].post);
+}
+
+function payRent() {
+  if (state.money >= state.rent) {
+    state.money -= state.rent;
+    addLog(`Rent paid: $${state.rent}. You are briefly a functioning adult.`, 'neutral');
+  } else if (state.lv.family > 0) {
+    state.lv.family--;
+    addLog('Rent bounces. Mom covers it, and mentions Brayden.', 'neutral');
+  } else if (++state.strikes >= 2) {
+    endGame('Evicted. Your plant is on the curb with you.');
+    return;
+  } else {
+    state.money = 0;
+    state.hope -= 15;
+    state.stress = clamp(state.stress + 20);
+    addLog('You are short on rent. One more miss and you are out.');
+    post(...REACT.rent);
+  }
+  state.rentDay += 5;
+  state.rent = state.house ? 40 : Math.min(150, state.rent + 10);
+}
+
+function burnout() {
+  pending = true;
+  eventText.textContent = 'BURNOUT. Stress hit 100. You lose a full day.';
+  eventChoices.innerHTML = '';
+  const b = document.createElement('button');
+  b.className = 'ctrl';
+  b.textContent = 'Lie on the floor';
+  b.onclick = () => {
+    const midDay = state.actionsLeft < 3; // also forfeit the rest of today
+    pending = false;
+    eventBox.classList.remove('show');
+    state.stress = 50;
+    state.hope -= 10;
+    addLog('Burnout. You spend a whole day staring at the ceiling.');
+    const owned = Object.keys(AREAS).filter(k => state.lv[k] > 0);
+    if (owned.length) {
+      const k = rand(owned);
+      state.lv[k]--;
+      addLog(`While you were gone, you lost progress: ${AREAS[k].icon}`);
+    }
+    post(...REACT.meltdown);
+    if (midDay) { quiet = true; advanceDay(); quiet = false; }
+    if (state.alive) advanceDay();
+  };
+  eventChoices.appendChild(b);
+  eventBox.classList.add('show');
+}
+
+function choose([, result, fx, next]) {
+  pending = false;
+  eventBox.classList.remove('show');
+  addLog(result, 'neutral');
+  state.hope = Math.min(100, state.hope + (fx.h || 0));
+  state.money = Math.max(0, state.money + (fx.m || 0));
+  state.stress = clamp(state.stress + (fx.s || 0));
+  if (fx.up) win(fx.up);
+  if (fx.bluff) {
+    if (state.sk.int) win('job');
+    else { state.hope -= 10; addLog('It was not a pivot table.'); }
+  }
+  if (fx.post) post('mike', fx.post);
+  if (next) state.queue.push({ day: state.day + 3, id: next });
+  if (state.hope <= 0) endGame();
+  else updateUI();
+}
+
+function nextEvent() {
+  const due = state.queue.findIndex(q => q.day <= state.day);
+  let id;
+  if (due >= 0) {
+    id = state.queue.splice(due, 1)[0].id;
+  } else {
+    const fresh = STARTERS.filter(k => !state.seen.includes(k));
+    if (!fresh.length || Math.random() > 0.6) return;
+    id = rand(fresh);
+    state.seen.push(id);
+  }
+  pending = true;
+  eventText.textContent = EVENTS[id].text;
+  eventChoices.innerHTML = '';
+  EVENTS[id].choices.forEach(choice => {
+    const b = document.createElement('button');
+    b.className = 'ctrl';
+    b.textContent = choice[0];
+    b.onclick = () => choose(choice);
+    eventChoices.appendChild(b);
+  });
+  eventBox.classList.add('show');
+}
+
+const CAREER = ['Trainee', 'Associate', 'Senior', 'Manager', 'CEO'];
+const PAY = [0, 30, 55, 85, 130, 200];
+const MAX = { job: 5, date: 4, biz: 3, gym: 5, social: 3, family: 3 };
+const STAGE_MSG = ['You are seeing someone.', 'It is a real relationship.', 'Going steady. Now last a year.', 'You got married.'];
+const PROMO_FAIL = ['The promotion goes to someone named Tyler.', 'Your review says “keep it up.” Nothing else.', 'They give you more work instead of a title.'];
+const DATE_FAIL = ['“Can we not label this?”', 'They need to think. They think for a long time.', 'Wrong moment. They were mid-sneeze.'];
+const WEIGHT = { job: [.02, .06, .01], biz: [.02, .06, .01], date: [.06, .02, .01], social: [.06, .02, .01], family: [.06, .02, .01], gym: [.01, .02, .06], skill: [.01, .02, .01] }; // [cha, int, str]
+const goalsEl = document.getElementById('goals');
+const skillEl = document.getElementById('skillVal');
+const houseBtn = document.querySelector('[data-act="house"]');
+const yearDone = () => state.day - state.steadySince >= 12; // 1 game year = 12 days
+
+function odds(type) {
+  let chance = 0.05;
+  if (type === 'job') chance = [.14, .10, .07, .05, .035][state.lv.job];
+  if (type === 'date') chance = [.16, .11, .08, .06][state.lv.date];
+  if (type === 'skill') chance = 0.15;
+  const [c, i, t] = WEIGHT[type];
+  return chance + 0.025 * (state.miss[type] || 0) + c * state.sk.cha + i * state.sk.int + t * state.sk.str;
+}
+
+function modal(text, buttons) {
+  pending = true;
+  eventText.textContent = text;
+  eventChoices.innerHTML = '';
+  buttons.forEach(([label, run]) => {
+    const b = document.createElement('button');
+    b.className = 'ctrl';
+    b.textContent = label;
+    b.onclick = () => { pending = false; eventBox.classList.remove('show'); run(); };
+    eventChoices.appendChild(b);
+  });
+  eventBox.classList.add('show');
+}
+
+function pickSkill() {
+  const option = (k, label) => [`${label} (${state.sk[k]})`, () => {
+    state.sk[k]++;
+    state.unspent--;
+    addLog(`🧠 ${label} is now ${state.sk[k]}.`, 'day');
+    updateUI();
+  }];
+  modal('Something finally clicked. Spend 1 skill point.',
+    [option('cha', 'Charisma'), option('int', 'Intelligence'), option('str', 'Strength know-how')]);
+}
+
+function competition() {
+  modal('A local bodybuilding show. Entry is $20.', [
+    ['Oil up and compete', () => {
+      state.money = Math.max(0, state.money - 20);
+      if (Math.random() < 0.05 + 0.09 * state.lv.gym + 0.08 * state.sk.str) {
+        state.money += 200;
+        state.hope = Math.min(100, state.hope + 20);
+        state.goals.trophy = true;
+        addLog('🏆 You won. The trophy is mostly plastic.', 'day');
+      } else {
+        state.hope -= 6;
+        state.stress = clamp(state.stress + 10);
+        addLog('Last place. Someone’s uncle beat you.');
+      }
+      if (state.hope <= 0) endGame(); else updateUI();
+    }],
+    ['Stay clothed', updateUI]
+  ]);
+}
+
+// No reason. No warning. Earned goals can go dark again.
+const DISASTERS = [
+  ['job', 'A meteor hits your desk. Only your desk. You are demoted.'],
+  ['date', 'Your partner moves to Portugal to “find themselves.”'],
+  ['money', 'Your bank “updates its systems.” Half your money does not survive.'],
+  ['house', 'A sinkhole takes your house. Insurance calls it “an act of ground.”'],
+  ['skill', 'You wake up and forget something you were good at.'],
+  ['gym', 'You sneeze and pull everything.']
+];
+
+function disaster() {
+  const has = k => k === 'money' ? state.money >= 100 : k === 'house' ? state.house
+    : k === 'skill' ? Object.values(state.sk).some(v => v > 0) : state.lv[k] > 0;
+  const list = DISASTERS.filter(d => has(d[0]));
+  if (!list.length) return;
+  const [k, text] = rand(list);
+  if (k === 'money') { state.money = Math.floor(state.money / 2); state.goals.savings = false; }
+  else if (k === 'house') { state.house = false; state.rent = 60; }
+  else if (k === 'skill') state.sk[rand(Object.keys(state.sk).filter(x => state.sk[x] > 0))]--;
+  else state.lv[k]--;
+  addLog(text);
+  modal(text, [['Of course', updateUI]]);
+}
+
+doAction = function (type) {
+  if (!state.alive || state.actionsLeft <= 0 || pending) return;
+  const lv = state.lv;
+  const spend = () => { state.actionsLeft--; state.attempts++; };
+  const finish = () => {
+    if (state.hope <= 0) endGame();
+    else if (state.actionsLeft === 0) advanceDay();
+    else updateUI();
+  };
+
+  if (type === 'house') {
+    if (state.house || state.money < 1500) return;
+    spend();
+    state.money -= 1500;
+    state.house = true;
+    state.rent = 40;
+    state.hope = Math.min(100, state.hope + 20);
+    addLog('🏠 You bought a house. The roof is mostly attached.', 'day');
+    return finish();
+  }
+  if (type === 'rest') {
+    spend();
+    state.stress = clamp(state.stress - 18);
+    state.hope -= 3;
+    addLog('You lie down. Nothing goes wrong, mostly because nothing happens.', 'neutral');
+    return finish();
+  }
+  if (type === 'gig') {
+    spend();
+    const pay = 14 + rnd(15);
+    state.money += pay;
+    state.stress = clamp(state.stress + 9);
+    state.hope -= 3 + Math.random() * 3;
+    addLog(`Gig shift. One-star rating, but you keep the $${pay}.`, 'neutral');
+    return finish();
+  }
+  if (type === 'date' && (lv.date === 4 || (lv.date === 3 && !yearDone()))) {
+    spend();
+    state.money = Math.max(0, state.money - 15);
+    state.stress = clamp(state.stress - 8);
+    state.hope = Math.min(100, state.hope + 3);
+    addLog('Date night. Nobody cries.', 'neutral');
+    return finish();
+  }
+
+  const miss = state.miss[type] || 0;
+  if ((type === 'skill' || lv[type] < MAX[type]) && Math.random() < odds(type)) {
+    spend();
+    win(type);
+    return finish();
+  }
+  state.miss[type] = miss + 1; // each miss raises the odds next time
+
+  if ((type === 'job' && lv.job) || (type === 'date' && lv.date)) {
+    spend();
+    addLog(rand(type === 'job' ? PROMO_FAIL : DATE_FAIL));
+    state.hope -= 4 + Math.random() * 5;
+    state.stress = clamp(state.stress + 4 + Math.random() * 5);
+    if (Math.random() < 0.5) post(...REACT[type]);
+    return finish();
+  }
+  base.act(type);
+  if (state.alive && Math.random() < 0.5) post(...REACT[type]);
+};
+
+function newDay() {
+  base.day();
+  if (!state.alive) return;
+  const L = state.lv;
+  state.money += PAY[L.job] + rnd(12 * L.biz + 1);
+  state.hope = Math.min(100, state.hope + L.date + L.social);
+  state.stress = clamp(state.stress - 4 * L.gym - 2 * L.social);
+  if (state.day >= state.rentDay) payRent();
+}
+
+advanceDay = function () {
+  const maxed = state.stress >= 100; // overnight perks can't undo a burnout
+  busy = true;
+  newDay();
+  busy = false;
+  if (!state.alive) return;
+  if (state.hope <= 0) { endGame(); return; }
+  if (maxed) state.stress = 100;
+  if (!quiet && state.stress < 100) {
+    const roll = Math.random();
+    if (state.lv.gym > 0 && roll < 0.12) competition();
+    else if (state.day > 4 && roll >= 0.12 && roll < 0.24) disaster();
+    else nextEvent();
+  }
+  updateUI();
+};
+
+endGame = function (reason) {
+  base.end();
+  pending = false;
+  eventBox.classList.remove('show');
+  if (reason) overMsg.textContent = reason;
+};
+
+updateUI = function () {
+  state.hope = Math.min(100, state.hope);
+  base.ui();
+  if (!state.lv) return;
+  const lv = state.lv;
+  if (state.money >= 1000) state.goals.savings = true;
+
+  rentEl.textContent = `$${state.rent}${state.house ? ' mortgage' : ''} in ${Math.max(0, state.rentDay - state.day)}d` + (state.strikes ? ' ⚠️' : '');
+  builtEl.textContent = ['biz', 'gym', 'social', 'family'].filter(k => lv[k])
+    .map(k => `${AREAS[k].icon}${lv[k]}`).join(' ') || 'Nothing yet';
+  const unlocked = state.unspent || Object.values(state.sk).some(v => v > 0);
+  skillEl.textContent = unlocked ? `Charisma ${state.sk.cha} · Int ${state.sk.int} · Strength ${state.sk.str}` : '🔒 Learn a skill to unlock';
+  skillEl.style.opacity = unlocked ? 1 : 0.4;
+
+  const rows = [
+    ['Life', [['💰 $1,000 saved', state.goals.savings], ['🏠 House', state.house], ['🏆 Champion', state.goals.trophy]]],
+    ['Love', [['Seeing someone', lv.date >= 1], ['Relationship', lv.date >= 2], ['Steady 1 year', lv.date >= 3 && yearDone()], ['💍 Married', lv.date >= 4]]],
+    ['Career', CAREER.map((name, i) => [name, lv.job > i])]
+  ];
+  goalsEl.innerHTML = rows.map(([title, chips]) => `<div class="goal-row"><b>${title}</b>${chips
+    .map(([text, on]) => `<span class="goal${on ? ' on' : ''}">${text}</span>`).join('')}</div>`).join('');
+
+  const label = (act, text) => { document.querySelector(`[data-act="${act}"]`).textContent = text; };
+  label('job', !lv.job ? 'Apply for Job' : lv.job < 5 ? `Go for ${CAREER[lv.job]}` : 'Run the Company');
+  label('date', ['Ask Someone Out', 'Make It Official', 'Go Steady',
+    yearDone() ? 'Propose' : `Date Night (${state.day - state.steadySince}/12)`, 'Date Night'][lv.date]);
+  houseBtn.textContent = state.house ? 'Homeowner' : 'Buy a House ($1,500)';
+  houseBtn.disabled = houseBtn.disabled || state.house || state.money < 1500;
+
+  if (!busy && !pending && state.alive) {
+    if (state.stress >= 100) burnout();
+    else if (state.unspent > 0) pickSkill();
+  }
+};
+
+reset = function () {
+  pending = false;
+  eventBox.classList.remove('show');
+  base.reset();
+  const zero = () => Object.fromEntries(Object.keys(AREAS).map(k => [k, 0]));
+  Object.assign(state, { lv: zero(), miss: zero(), rent: 60, rentDay: 5, strikes: 0, queue: [], seen: [], sk: { cha: 0, int: 0, str: 0 }, unspent: 0, house: false, goals: { savings: false, trophy: false }, steadySince: 0 });
+  updateUI();
+};
 
 // wire buttons
 actionButtons.forEach(btn => {
