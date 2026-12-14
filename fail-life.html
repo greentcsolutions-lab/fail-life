@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fail Life</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;500;600&display=swap');
+
+  :root {
+    --bg: #0f1115;
+    --panel: #1a1d24;
+    --border: #2a2f3a;
+    --text: #e6e8ee;
+    --muted: #8b93a7;
+    --accent: #ff5c5c;
+    --accent2: #ff9f43;
+    --good: #3dd68c;
+    --hope: #5b8def;
+    --social: #1d9bf0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', system-ui, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .layout {
+    display: flex;
+    gap: 18px;
+    width: 100%;
+    max-width: 920px;
+    align-items: flex-start;
+  }
+
+  .main {
+    flex: 1;
+    min-width: 0;
+    max-width: 480px;
+  }
+
+  .sidebar {
+    width: 320px;
+    flex-shrink: 0;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 16px;
+  }
+
+  h1 {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 20px;
+    color: var(--accent);
+    letter-spacing: 1px;
+    margin-bottom: 6px;
+  }
+
+  .subtitle {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .stats {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 16px;
+    margin-bottom: 14px;
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .stat-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+  }
+
+  .stat-value {
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .hope { color: var(--hope); }
+  .money { color: var(--good); }
+  .stress { color: var(--accent2); }
+  .day { color: var(--text); }
+  .actions-left { color: var(--accent2); }
+
+  .bar {
+    height: 6px;
+    background: #2a2f3a;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 4px;
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.3s ease;
+  }
+
+  .hope-fill { background: var(--hope); }
+  .stress-fill { background: var(--accent2); }
+
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+    margin-bottom: 14px;
+  }
+
+  button.action {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 13px 8px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+
+  button.action:hover:not(:disabled) {
+    border-color: var(--accent);
+    background: #22262f;
+    transform: translateY(-1px);
+  }
+
+  button.action:active:not(:disabled) {
+    transform: translateY(0);
+  }
+
+  button.action:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .log-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    height: 260px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .log-header {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px;
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+
+  .log-entry {
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #252930;
+  }
+
+  .log-entry:last-child { border-bottom: none; margin-bottom: 0; }
+
+  .log-time {
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+
+  .log-fail { color: var(--accent); }
+  .log-neutral { color: var(--muted); }
+  .log-day { color: var(--hope); font-weight: 600; }
+
+  .controls {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  button.ctrl {
+    flex: 1;
+    background: #252930;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 11px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  button.ctrl:hover:not(:disabled) {
+    background: #2e333c;
+  }
+
+  button.ctrl:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .hint {
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 10px;
+  }
+
+  /* Social Media Timeline */
+  .timeline-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    height: 620px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: sticky;
+    top: 16px;
+  }
+
+  .timeline-header {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .timeline-header span.icon {
+    color: var(--social);
+    font-size: 15px;
+  }
+
+  .timeline {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0;
+  }
+
+  .post {
+    padding: 12px 14px;
+    border-bottom: 1px solid #252930;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .post:last-child { border-bottom: none; }
+
+  .post-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #2a2f3a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    flex-shrink: 0;
+  }
+
+  .post-user {
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  .post-handle {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .post-time {
+    color: var(--muted);
+    font-size: 11px;
+    margin-left: auto;
+  }
+
+  .post-text {
+    color: var(--text);
+  }
+
+  .post-stats {
+    display: flex;
+    gap: 16px;
+    margin-top: 8px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* Game Over */
+  .game-over {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+  }
+
+  .game-over.show { display: flex; }
+
+  .over-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px 24px;
+    max-width: 360px;
+    text-align: center;
+  }
+
+  .over-box h2 {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 16px;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+
+  .over-box p {
+    font-size: 14px;
+    color: var(--muted);
+    margin-bottom: 18px;
+    line-height: 1.5;
+  }
+
+  .over-stats {
+    font-size: 13px;
+    color: var(--text);
+    margin-bottom: 20px;
+    text-align: left;
+    background: #15181e;
+    padding: 12px;
+    border-radius: 8px;
+  }
+
+  #restartBtn {
+    background: var(--accent);
+    border: none;
+    color: #fff;
+    padding: 12px 28px;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 14px;
+  }
+
+  #restartBtn:hover { filter: brightness(1.1); }
+
+  @media (max-width: 800px) {
+    .layout {
+      flex-direction: column;
+      align-items: center;
+    }
+    .sidebar {
+      width: 100%;
+      max-width: 480px;
+    }
+    .timeline-panel {
+      height: 320px;
+      position: static;
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="layout">
+    <!-- LEFT: Main game -->
+    <div class="main">
+      <header>
+        <h1>FAIL LIFE</h1>
+        <div class="subtitle">You try. The universe declines.</div>
+      </header>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-label">Hope</div>
+          <div class="stat-value hope" id="hopeVal">100</div>
+          <div class="bar"><div class="bar-fill hope-fill" id="hopeBar" style="width:100%"></div></div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Stress</div>
+          <div class="stat-value stress" id="stressVal">10</div>
+          <div class="bar"><div class="bar-fill stress-fill" id="stressBar" style="width:10%"></div></div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Money</div>
+          <div class="stat-value money" id="moneyVal">$42</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Day</div>
+          <div class="stat-value day" id="dayVal">1</div>
+        </div>
+        <div class="stat" style="grid-column: 1 / -1;">
+          <div class="stat-label">Actions Left Today</div>
+          <div class="stat-value actions-left" id="actionsLeftVal">3</div>
+        </div>
+      </div>
+
+      <div class="actions" id="actions">
+        <button class="action" data-act="job">Apply for Job</button>
+        <button class="action" data-act="date">Ask Someone Out</button>
+        <button class="action" data-act="biz">Start a Side Hustle</button>
+        <button class="action" data-act="gym">Go to the Gym</button>
+        <button class="action" data-act="social">Try to Make a Friend</button>
+        <button class="action" data-act="skill">Learn a New Skill</button>
+      </div>
+
+      <div class="log-panel">
+        <div class="log-header">
+          <span>Life Log</span>
+          <span id="attemptCount">0 attempts</span>
+        </div>
+        <div class="log" id="log"></div>
+      </div>
+
+      <div class="controls">
+        <button class="ctrl" id="endDayBtn">End Day Early</button>
+      </div>
+      <div class="hint">3 actions per day. After the 3rd (or End Day), a new day begins.</div>
+    </div>
+
+    <!-- RIGHT: Social timeline -->
+    <div class="sidebar">
+      <div class="timeline-panel">
+        <div class="timeline-header">
+          <span class="icon">✦</span>
+          <span>Timeline</span>
+        </div>
+        <div class="timeline" id="timeline"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="game-over" id="gameOver">
+    <div class="over-box">
+      <h2>GAME OVER</h2>
+      <p id="overMsg">Hope hit zero. You stopped trying.</p>
+      <div class="over-stats" id="overStats"></div>
+      <button id="restartBtn">Try Again (Why Not)</button>
+    </div>
+  </div>
+
+<script>
+const FAIL = {
+  job: [
+    // Straight rejections
+    "Rejection email arrives in 38 seconds. They used your name wrong.",
+    "You get an interview. They cancel 11 minutes before and never reschedule.",
+    "Auto-reject. The subject line is just 'Update on your application'.",
+    "They hire someone with less experience who 'just seemed like a better fit'.",
+    "The recruiter ghosts after three enthusiastic emails from you.",
+    "You pass the technical screen. The culture interview lasts 7 minutes.",
+    "Position filled. They forgot to take the listing down.",
+    "You make it to final round. They go with the internal candidate.",
+
+    // Got the chance → early success → immediate failure
+    "You get hired on a construction site. Every cut is too short. They send you home after the first day.",
+    "You land a job at Subway. You put meat on a vegetarian sandwich. Fired before the end of the shift.",
+    "Warehouse job. Day one. You reverse the forklift into a rack. They walk you out.",
+    "You start as a barista. You mix up the oat milk and regular milk three times. Manager cuts your hours to zero.",
+    "Retail job secured. You accidentally give a customer $20 extra in change. Terminated same afternoon.",
+    "You get a moving job. Drop a dresser down a flight of stairs on the first job. Never called again.",
+    "Dishwasher position. You break three plates in the first hour. They decide they don't need the help.",
+    "You start at a call center. You hang up on a customer by accident twice. Gone by lunch.",
+    "Landscaping crew takes you on. You mow over a sprinkler head. Paid for the day and told not to come back.",
+    "You get a delivery driver gig. Wrong address three times in a row. Deactivated by the evening.",
+    "Temp office job. You reply-all to a sensitive email. They don't need you tomorrow.",
+    "You start at a pizza place. Burn the first two pizzas. Manager says they'll 'call you'.",
+    "You land a painting job. Wrong color on half a wall before anyone notices. Sent home.",
+    "Security guard night shift. You fall asleep in the chair. Camera catches it. Done.",
+    "You get a job stocking shelves. You put the dairy in the wrong cooler. Entire section spoiled. Fired."
+  ],
+  date: [
+    "Left on read for 6 days. Then a like on your old story.",
+    "They reply: 'haha wait is this real?'",
+    "She says yes, then cancels twice, then stops responding.",
+    "You ask. They say they're 'focusing on themselves right now'.",
+    "Mutual friend later tells you they thought you were joking.",
+    "They agree to coffee. Bring a friend. The friend does most of the talking.",
+    "You get a polite 'you're really nice but...' text at 11:47pm.",
+    "They match with you, chat for two days, then unmatched without warning.",
+
+    // Brief chance then collapse
+    "First date goes okay. Second date they bring up an ex the entire time and never text again.",
+    "You get a number. Text for three days. Then the replies turn into one-word answers and stop.",
+    "They seem interested. You make a joke that lands wrong. The energy dies and never recovers.",
+    "Good first date. You overthink the follow-up text for 14 hours. By then they already moved on.",
+    "You get a second date. Spend the whole time trying too hard. They say they'll 'let you know'."
+  ],
+  biz: [
+    "Three sales. One chargeback. Platform flags the account.",
+    "You launch. Crickets. Your mom likes the Instagram post.",
+    "A competitor launches the exact same idea the same week with better branding.",
+    "You spend $180 on ads. Zero conversions. The pixel wasn't set up right.",
+    "Someone steals your landing page copy and ranks higher.",
+    "Your first customer asks for a refund because 'it didn't change their life'.",
+    "You get featured on a small newsletter. Zero signups follow.",
+    "Domain expires while you're figuring out taxes. Someone else buys it.",
+
+    // Early traction then collapse
+    "First week: 11 sales. Second week: chargebacks and a 1-star review that kills momentum.",
+    "You get a wholesale order. Ship it late. They cancel the relationship and leave a public complaint.",
+    "A bigger account almost signs. They ghost after the discovery call. You never hear why.",
+    "You hit $400 in a weekend. Platform changes the algorithm the next Monday. Traffic dies.",
+    "Early customers love it. Then one loud complaint post spreads and new buyers disappear."
+  ],
+  gym: [
+    "You pull something minor on the second set. Walk home slower.",
+    "The only open machine is the one next to the guy who grunts at max volume.",
+    "You go. Forget headphones. Leave after 12 minutes.",
+    "New personal best on push-ups. No one is there to see it. You still feel the same.",
+    "You meal prep for the week. Eat half of it by Wednesday out of stress.",
+    "Someone films a reel in front of the only free rack for 8 minutes.",
+    "You feel strong for once. Then check the mirror under the harsh lights.",
+    "Motivation lasts exactly until you get home and open the fridge.",
+
+    // Brief progress then setback
+    "You finally feel consistent for 9 days. Then you get sick and lose the streak and the habit.",
+    "You hit a small milestone. Immediately compare yourself to someone further ahead and quit for the week."
+  ],
+  social: [
+    "Conversation dies after 90 seconds. They never text first again.",
+    "You invite people. Two say maybe. Zero show up.",
+    "Group chat goes quiet the moment you send something.",
+    "You try a hobby meetup. Everyone already knows each other.",
+    "They laugh at your joke. The laugh is polite. The topic changes immediately.",
+    "You reconnect with an old friend. They are very busy. Forever.",
+    "You go to the event. Stand near the wall. Leave early.",
+    "Someone introduces you as 'that guy who tried the thing that didn't work'.",
+
+    // Brief connection then fade
+    "You actually click with someone at an event. Exchange numbers. They never reply to the first text.",
+    "A group invites you out once. You go. They never invite you again and the chat goes quiet."
+  ],
+  skill: [
+    "You finish a course. Certificate goes in a folder you never open again.",
+    "Tutorial says 'easy'. You are stuck on step 4 for two hours.",
+    "You practice daily for a week. Then life happens. Streak dies.",
+    "Someone half your age is already better and posts about it casually.",
+    "You build a small project. Zero stars. Zero comments.",
+    "The skill becomes saturated the month you get decent at it.",
+    "You watch 14 hours of videos. Still can't do the basic version cleanly.",
+    "You tell people you're learning it. They ask how it's going. You change the subject.",
+
+    // Early progress then stall
+    "You finally understand a hard concept. Next lesson makes you feel like a beginner again.",
+    "You finish a project you're proud of. Post it. Silence. Motivation evaporates."
+  ]
+};
+
+const DAY_END = [
+  "Another day ends. Nothing particularly improved.",
+  "You go to bed slightly more tired than yesterday.",
+  "The quiet of the evening feels heavier than usual.",
+  "Tomorrow is a new day. The universe is already preparing its answers.",
+  "You scroll one last time before sleep. It does not help.",
+  "Rent is still due. The plant is still dying. You are still here."
+];
+
+// Social media style posts
+const SOCIAL_POSTS = [
+  { user: "OldCollegeFriend", handle: "@mike_gotpromoted", text: "Just hit 6 figures. Grateful doesn't even cover it. Hard work pays off.", avatar: "M" },
+  { user: "Ex", handle: "@notlookingback", text: "Finally dating someone who actually has their life together. Night and day difference.", avatar: "E" },
+  { user: "GymBro", handle: "@gainsonly", text: "New PR today. Consistency is everything. No excuses.", avatar: "G" },
+  { user: "StartupGuy", handle: "@shippedit", text: "We just closed our seed round. From idea to funded in 4 months. Insane.", avatar: "S" },
+  { user: "MomGroup", handle: "@proudparent", text: "My kid just got into their dream school. Tears. So proud.", avatar: "P" },
+  { user: "LocalBiz", handle: "@mainstsuccess", text: "Best month ever. Thank you to everyone who supported us from day one.", avatar: "L" },
+  { user: "CareerCoach", handle: "@landedthejob", text: "Client just accepted an offer 40% above asking. This is why we do the work.", avatar: "C" },
+  { user: "TravelCouple", handle: "@passportstamps", text: "Third country this year. Life is short. Book the flight.", avatar: "T" },
+  { user: "FitnessInfluencer", handle: "@transformed", text: "1 year transformation. The version of me from last year wouldn't recognize this.", avatar: "F" },
+  { user: "HappyCouple", handle: "@engagedlife", text: "She said yes. Best day of my life. Still in shock.", avatar: "H" },
+  { user: "TechBro", handle: "@justshipped", text: "Launched at 9am. $12k in revenue by lunch. Product-market fit is real.", avatar: "T" },
+  { user: "OldFriend", handle: "@backhome", text: "Bought the house. Closing next month. Still doesn't feel real.", avatar: "O" },
+  { user: "SomeoneYouKnow", handle: "@quietflex", text: "Quietly locked in for 18 months. Results speaking now.", avatar: "Q" },
+  { user: "Recruiter", handle: "@hiringfast", text: "Still looking for strong candidates. DM me if you're serious about leveling up.", avatar: "R" },
+  { user: "MotivationPage", handle: "@noexcuses", text: "While you're making excuses, someone else is making progress.", avatar: "N" },
+  { user: "Random", handle: "@justsaying", text: "Some of y'all need to stop waiting for the perfect moment and just start.", avatar: "J" },
+  { user: "Alumni", handle: "@classofwhatever", text: "Insane how different everyone's lives look 5 years later.", avatar: "A" },
+  { user: "Neighbor", handle: "@newcarenergy", text: "Treated myself. Deserved it after the year I've had.", avatar: "N" },
+  { user: "Creator", handle: "@wentviral", text: "1.2M views overnight. Still processing. Thank you.", avatar: "C" },
+  { user: "ThatGuy", handle: "@alwayswinning", text: "Another win. Stack them. Don't stop.", avatar: "W" }
+];
+
+let state = {
+  hope: 100,
+  stress: 10,
+  money: 42,
+  day: 1,
+  actionsLeft: 3,
+  attempts: 0,
+  alive: true,
+  postCount: 0
+};
+
+const hopeEl = document.getElementById('hopeVal');
+const stressEl = document.getElementById('stressVal');
+const moneyEl = document.getElementById('moneyVal');
+const dayEl = document.getElementById('dayVal');
+const actionsLeftEl = document.getElementById('actionsLeftVal');
+const hopeBar = document.getElementById('hopeBar');
+const stressBar = document.getElementById('stressBar');
+const logEl = document.getElementById('log');
+const timelineEl = document.getElementById('timeline');
+const attemptEl = document.getElementById('attemptCount');
+const endDayBtn = document.getElementById('endDayBtn');
+const gameOver = document.getElementById('gameOver');
+const overMsg = document.getElementById('overMsg');
+const overStats = document.getElementById('overStats');
+const restartBtn = document.getElementById('restartBtn');
+const actionButtons = document.querySelectorAll('button.action');
+
+function rand(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function addLog(text, type = 'fail') {
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  const time = document.createElement('div');
+  time.className = 'log-time';
+  time.textContent = `Day ${state.day}`;
+  const body = document.createElement('div');
+  if (type === 'fail') body.className = 'log-fail';
+  else if (type === 'day') body.className = 'log-day';
+  else body.className = 'log-neutral';
+  body.textContent = text;
+  entry.appendChild(time);
+  entry.appendChild(body);
+  logEl.prepend(entry);
+  while (logEl.children.length > 40) {
+    logEl.removeChild(logEl.lastChild);
+  }
+}
+
+function addSocialPost(force = false) {
+  if (!state.alive && !force) return;
+
+  const post = rand(SOCIAL_POSTS);
+  state.postCount++;
+
+  const el = document.createElement('div');
+  el.className = 'post';
+
+  const likes = Math.floor(Math.random() * 800) + 40;
+  const comments = Math.floor(Math.random() * 60) + 2;
+  const timeLabel = state.day === 1 && state.postCount < 4 ? 'just now' : (Math.floor(Math.random()*8)+1) + 'h';
+
+  el.innerHTML = `
+    <div class="post-meta">
+      <div class="avatar">${post.avatar}</div>
+      <div>
+        <span class="post-user">${post.user}</span>
+        <span class="post-handle">${post.handle}</span>
+      </div>
+      <div class="post-time">${timeLabel}</div>
+    </div>
+    <div class="post-text">${post.text}</div>
+    <div class="post-stats">
+      <span>♡ ${likes}</span>
+      <span>💬 ${comments}</span>
+    </div>
+  `;
+
+  timelineEl.prepend(el);
+  while (timelineEl.children.length > 25) {
+    timelineEl.removeChild(timelineEl.lastChild);
+  }
+}
+
+function updateUI() {
+  hopeEl.textContent = Math.max(0, Math.round(state.hope));
+  stressEl.textContent = Math.min(100, Math.round(state.stress));
+  moneyEl.textContent = '$' + Math.max(0, Math.round(state.money));
+  dayEl.textContent = state.day;
+  actionsLeftEl.textContent = state.actionsLeft;
+  hopeBar.style.width = Math.max(0, state.hope) + '%';
+  stressBar.style.width = Math.min(100, state.stress) + '%';
+  attemptEl.textContent = state.attempts + ' attempt' + (state.attempts === 1 ? '' : 's');
+
+  const canAct = state.alive && state.actionsLeft > 0;
+  actionButtons.forEach(btn => btn.disabled = !canAct);
+  endDayBtn.disabled = !state.alive || state.actionsLeft === 3;
+}
+
+function doAction(type) {
+  if (!state.alive || state.actionsLeft <= 0) return;
+
+  state.actionsLeft--;
+  state.attempts++;
+
+  const msg = rand(FAIL[type]);
+  addLog(msg, 'fail');
+
+  // effects
+  state.hope -= 5 + Math.random() * 6;
+  state.stress += 4 + Math.random() * 5;
+  if (Math.random() < 0.35) {
+    state.money -= Math.floor(Math.random() * 15) + 4;
+  }
+
+  // rare extra sting
+  if (type === 'job' && Math.random() < 0.12) {
+    addLog("They said they'd get back to you by Friday. It is now next Thursday.", 'fail');
+    state.hope -= 3;
+  }
+
+  // social media often updates after you fail
+  if (Math.random() < 0.55) {
+    addSocialPost();
+  }
+
+  if (state.hope <= 0) {
+    endGame();
+    return;
+  }
+
+  if (state.actionsLeft === 0) {
+    advanceDay();
+  } else {
+    updateUI();
+  }
+}
+
+function advanceDay() {
+  addLog(rand(DAY_END), 'day');
+
+  state.day++;
+  state.actionsLeft = 3;
+  state.money = Math.max(0, state.money - (2 + Math.floor(Math.random() * 4)));
+  state.stress = Math.min(100, state.stress + 2 + Math.random() * 3);
+  state.hope = Math.max(0, state.hope - (1.5 + Math.random() * 2.5));
+
+  if (state.stress > 70) {
+    state.hope -= 2;
+  }
+
+  // new day brings more other people's wins
+  addSocialPost();
+  if (Math.random() < 0.65) addSocialPost();
+
+  if (state.hope <= 0) {
+    endGame();
+    return;
+  }
+
+  updateUI();
+}
+
+function endDayEarly() {
+  if (!state.alive || state.actionsLeft === 3) return;
+  state.actionsLeft = 0;
+  advanceDay();
+}
+
+function endGame() {
+  state.alive = false;
+  state.hope = 0;
+  updateUI();
+
+  const lines = [
+    `You lasted ${state.day} days.`,
+    `You tried ${state.attempts} times.`,
+    `Final money: $${Math.round(state.money)}.`,
+    `Final stress: ${Math.round(state.stress)}.`
+  ];
+  overStats.innerHTML = lines.map(l => `<div>${l}</div>`).join('');
+  overMsg.textContent = state.attempts < 6
+    ? "You barely even tried. That might be the real failure."
+    : "Hope hit zero. You stopped trying.";
+  gameOver.classList.add('show');
+}
+
+function reset() {
+  state = {
+    hope: 100,
+    stress: 10,
+    money: 42,
+    day: 1,
+    actionsLeft: 3,
+    attempts: 0,
+    alive: true,
+    postCount: 0
+  };
+  logEl.innerHTML = '';
+  timelineEl.innerHTML = '';
+  gameOver.classList.remove('show');
+  addLog("You wake up. Today might be different. (It will not be.)", 'neutral');
+  // seed timeline so it's not empty
+  addSocialPost(true);
+  addSocialPost(true);
+  addSocialPost(true);
+  updateUI();
+}
+
+// wire buttons
+actionButtons.forEach(btn => {
+  btn.addEventListener('click', () => doAction(btn.dataset.act));
+});
+
+endDayBtn.addEventListener('click', endDayEarly);
+restartBtn.addEventListener('click', reset);
+
+// start
+reset();
+</script>
+</body>
+</html>
