@@ -483,8 +483,8 @@
 
 <script>
 const FAIL = {
-  job: [
-    // Straight rejections
+  // Pure rejections — never got the chance
+  jobReject: [
     "Rejection email arrives in 38 seconds. They used your name wrong.",
     "You get an interview. They cancel 11 minutes before and never reschedule.",
     "Auto-reject. The subject line is just 'Update on your application'.",
@@ -493,8 +493,12 @@ const FAIL = {
     "You pass the technical screen. The culture interview lasts 7 minutes.",
     "Position filled. They forgot to take the listing down.",
     "You make it to final round. They go with the internal candidate.",
+    "They say they'll keep your resume on file. You know what that means.",
+    "You never hear back. The listing is still up three weeks later."
+  ],
 
-    // Got the chance → early success → immediate failure
+  // Got hired for a day → earned a little → then failed
+  jobWorked: [
     "You get hired on a construction site. Every cut is too short. They send you home after the first day.",
     "You land a job at Subway. You put meat on a vegetarian sandwich. Fired before the end of the shift.",
     "Warehouse job. Day one. You reverse the forklift into a rack. They walk you out.",
@@ -511,6 +515,7 @@ const FAIL = {
     "Security guard night shift. You fall asleep in the chair. Camera catches it. Done.",
     "You get a job stocking shelves. You put the dairy in the wrong cooler. Entire section spoiled. Fired."
   ],
+
   date: [
     "Left on read for 6 days. Then a like on your old story.",
     "They reply: 'haha wait is this real?'",
@@ -520,8 +525,6 @@ const FAIL = {
     "They agree to coffee. Bring a friend. The friend does most of the talking.",
     "You get a polite 'you're really nice but...' text at 11:47pm.",
     "They match with you, chat for two days, then unmatched without warning.",
-
-    // Brief chance then collapse
     "First date goes okay. Second date they bring up an ex the entire time and never text again.",
     "You get a number. Text for three days. Then the replies turn into one-word answers and stop.",
     "They seem interested. You make a joke that lands wrong. The energy dies and never recovers.",
@@ -537,8 +540,6 @@ const FAIL = {
     "Your first customer asks for a refund because 'it didn't change their life'.",
     "You get featured on a small newsletter. Zero signups follow.",
     "Domain expires while you're figuring out taxes. Someone else buys it.",
-
-    // Early traction then collapse
     "First week: 11 sales. Second week: chargebacks and a 1-star review that kills momentum.",
     "You get a wholesale order. Ship it late. They cancel the relationship and leave a public complaint.",
     "A bigger account almost signs. They ghost after the discovery call. You never hear why.",
@@ -554,8 +555,6 @@ const FAIL = {
     "Someone films a reel in front of the only free rack for 8 minutes.",
     "You feel strong for once. Then check the mirror under the harsh lights.",
     "Motivation lasts exactly until you get home and open the fridge.",
-
-    // Brief progress then setback
     "You finally feel consistent for 9 days. Then you get sick and lose the streak and the habit.",
     "You hit a small milestone. Immediately compare yourself to someone further ahead and quit for the week."
   ],
@@ -568,8 +567,6 @@ const FAIL = {
     "You reconnect with an old friend. They are very busy. Forever.",
     "You go to the event. Stand near the wall. Leave early.",
     "Someone introduces you as 'that guy who tried the thing that didn't work'.",
-
-    // Brief connection then fade
     "You actually click with someone at an event. Exchange numbers. They never reply to the first text.",
     "A group invites you out once. You go. They never invite you again and the chat goes quiet."
   ],
@@ -582,8 +579,6 @@ const FAIL = {
     "The skill becomes saturated the month you get decent at it.",
     "You watch 14 hours of videos. Still can't do the basic version cleanly.",
     "You tell people you're learning it. They ask how it's going. You change the subject.",
-
-    // Early progress then stall
     "You finally understand a hard concept. Next lesson makes you feel like a beginner again.",
     "You finish a project you're proud of. Post it. Silence. Motivation evaporates."
   ]
@@ -684,7 +679,7 @@ function addSocialPost(force = false) {
 
   const likes = Math.floor(Math.random() * 800) + 40;
   const comments = Math.floor(Math.random() * 60) + 2;
-  const timeLabel = state.day === 1 && state.postCount < 4 ? 'just now' : (Math.floor(Math.random()*8)+1) + 'h';
+  const timeLabel = state.postCount <= 3 ? 'just now' : (Math.floor(Math.random()*8)+1) + 'h';
 
   el.innerHTML = `
     <div class="post-meta">
@@ -702,10 +697,13 @@ function addSocialPost(force = false) {
     </div>
   `;
 
-  timelineEl.prepend(el);
+  // newest always at the top
+  timelineEl.insertBefore(el, timelineEl.firstChild);
   while (timelineEl.children.length > 25) {
     timelineEl.removeChild(timelineEl.lastChild);
   }
+  // keep view at the top so newest is visible
+  timelineEl.scrollTop = 0;
 }
 
 function updateUI() {
@@ -729,23 +727,46 @@ function doAction(type) {
   state.actionsLeft--;
   state.attempts++;
 
-  const msg = rand(FAIL[type]);
-  addLog(msg, 'fail');
+  // Special handling for jobs: chance to actually get a day of work
+  if (type === 'job') {
+    const gotWork = Math.random() < 0.38; // ~38% chance you get the job for a day
 
-  // effects
-  state.hope -= 5 + Math.random() * 6;
-  state.stress += 4 + Math.random() * 5;
-  if (Math.random() < 0.35) {
-    state.money -= Math.floor(Math.random() * 15) + 4;
+    if (gotWork) {
+      const pay = 45 + Math.floor(Math.random() * 50); // $45–$94 for the day
+      const msg = rand(FAIL.jobWorked);
+      addLog(msg, 'fail');
+      addLog(`You were paid $${pay} for the day before it ended.`, 'neutral');
+
+      // small positive effects from actually working
+      state.money += pay;
+      state.hope += 4 + Math.random() * 5;   // brief hope bump
+      state.stress = Math.max(0, state.stress - (6 + Math.random() * 5)); // stress relief
+
+      // the failure still stings a little
+      state.hope -= 3 + Math.random() * 4;
+    } else {
+      // pure rejection
+      const msg = rand(FAIL.jobReject);
+      addLog(msg, 'fail');
+      state.hope -= 5 + Math.random() * 6;
+      state.stress += 4 + Math.random() * 5;
+      if (Math.random() < 0.25) {
+        state.money -= Math.floor(Math.random() * 10) + 2;
+      }
+    }
+  } else {
+    // all other actions stay pure failures
+    const msg = rand(FAIL[type]);
+    addLog(msg, 'fail');
+
+    state.hope -= 5 + Math.random() * 6;
+    state.stress += 4 + Math.random() * 5;
+    if (Math.random() < 0.35) {
+      state.money -= Math.floor(Math.random() * 15) + 4;
+    }
   }
 
-  // rare extra sting
-  if (type === 'job' && Math.random() < 0.12) {
-    addLog("They said they'd get back to you by Friday. It is now next Thursday.", 'fail');
-    state.hope -= 3;
-  }
-
-  // social media often updates after you fail
+  // social media often updates after you act
   if (Math.random() < 0.55) {
     addSocialPost();
   }
@@ -826,10 +847,11 @@ function reset() {
   timelineEl.innerHTML = '';
   gameOver.classList.remove('show');
   addLog("You wake up. Today might be different. (It will not be.)", 'neutral');
-  // seed timeline so it's not empty
+  // seed a few posts (newest ends up on top)
   addSocialPost(true);
   addSocialPost(true);
   addSocialPost(true);
+  timelineEl.scrollTop = 0;
   updateUI();
 }
 
