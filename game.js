@@ -57,19 +57,22 @@ function writeLog(text, type = 'fail') {
   }
 }
 
-function addSocialPost(force = false, custom) {
+function addSocialPost(force = false, custom, at = state.clock) {
   if (!state.alive && !force) return;
 
-  const post = custom || rand(SOCIAL_POSTS);
+  const post = custom || freshPost();
   state.postCount++;
 
   const el = document.createElement('div');
   el.className = 'post';
 
-  const likes = Math.floor(Math.random() * 800) + 40;
-  const comments = Math.floor(Math.random() * 60) + 2;
-  // every newly added post is the most recent
-  const timeLabel = 'just now';
+  const age = state.clock - at;
+  const likes = rnd(25) + 2 + Math.floor(age / 4);
+  const comments = rnd(5) + Math.floor(age / 30);
+  el.dataset.t = at;
+  el.dataset.likes = likes;
+  el.dataset.comments = comments;
+  const timeLabel = ago(age);
 
   el.innerHTML = `
     <div class="post-meta">
@@ -82,8 +85,8 @@ function addSocialPost(force = false, custom) {
     </div>
     <div class="post-text">${post.text}</div>
     <div class="post-stats">
-      <span>${likes} likes</span>
-      <span>${comments} replies</span>
+      <span class="likes">${likes} likes</span>
+      <span class="replies">${comments} replies</span>
     </div>
   `;
 
@@ -293,6 +296,7 @@ function startRun() {
     attempts: 0,
     alive: true,
     postCount: 0,
+    clock: 360, // timeline clock, in minutes
     hadSuccessToday: false,
     carryOver: false
   };
@@ -301,18 +305,9 @@ function startRun() {
   gameOver.classList.remove('show');
   addLog("You wake up. Today might be different. (It will not be.)", 'neutral');
   // seed a few posts so the timeline isn't empty
+  addSocialPost(true, undefined, state.clock - 300);
+  addSocialPost(true, undefined, state.clock - 120);
   addSocialPost(true);
-  addSocialPost(true);
-  addSocialPost(true);
-  // age the older posts so only the top one says "just now"
-  if (timelineEl.children[1]) {
-    const t = timelineEl.children[1].querySelector('.post-time');
-    if (t) t.textContent = '2h';
-  }
-  if (timelineEl.children[2]) {
-    const t = timelineEl.children[2].querySelector('.post-time');
-    if (t) t.textContent = '5h';
-  }
   timelineEl.scrollTop = 0;
   updateUI();
 }
@@ -534,6 +529,7 @@ function disaster() {
 function doAction(type) {
   if (!state.alive || state.actionsLeft <= 0 || pending) return;
   state.last[type] = state.day;
+  tickClock(120 + rnd(120)); // each action takes a couple of hours
   const lv = state.lv;
   const spend = () => { state.actionsLeft--; state.attempts++; };
   const finish = () => {
@@ -609,6 +605,7 @@ function newDay() {
 
 function advanceDay() {
   const maxed = state.stress >= 100; // overnight perks can't undo a burnout
+  tickClock(360 + rnd(240)); // the rest of the day
   busy = true;
   newDay();
   busy = false;
@@ -724,6 +721,59 @@ copyBtn.onclick = async () => {
     copyBtn.textContent = 'Copy failed. Select the text instead.';
   }
 };
+
+// ===== Timeline clock =====
+// Posts are stamped with the clock and age as it moves: when you act, when a day ends,
+// and whenever an ambient post arrives on its own.
+const recentPosts = [];
+
+function ago(minutes) {
+  const m = Math.floor(minutes);
+  if (m < 1) return 'now';
+  if (m < 60) return `${m}m`;
+  if (m < 1440) return `${Math.floor(m / 60)}h`;
+  return `${Math.floor(m / 1440)}d`;
+}
+
+function freshPost() {
+  const pool = SOCIAL_POSTS.filter(p => !recentPosts.includes(p.text));
+  const post = rand(pool.length ? pool : SOCIAL_POSTS);
+  recentPosts.push(post.text);
+  if (recentPosts.length > 12) recentPosts.shift();
+  return post;
+}
+
+function tickClock(minutes) {
+  state.clock += minutes;
+  for (const el of timelineEl.children) {
+    const age = state.clock - el.dataset.t;
+    const time = el.querySelector('.post-time');
+    if (time) time.textContent = ago(age);
+    const likes = el.querySelector('.likes');
+    const replies = el.querySelector('.replies');
+    if (age < 1440 && likes && Math.random() < 0.7) {
+      el.dataset.likes = Number(el.dataset.likes) + rnd(30) + 1;
+      likes.textContent = `${el.dataset.likes} likes`;
+    }
+    if (age < 1440 && replies && Math.random() < 0.3) {
+      el.dataset.comments = Number(el.dataset.comments) + rnd(4) + 1;
+      replies.textContent = `${el.dataset.comments} replies`;
+    }
+  }
+}
+
+// The timeline keeps moving even if the player does nothing.
+function scheduleAmbientPost() {
+  const timer = setTimeout(() => {
+    if (state.alive && !document.hidden) {
+      tickClock(2 + rnd(18));
+      addSocialPost();
+    }
+    scheduleAmbientPost();
+  }, 6000 + Math.random() * 8000);
+  if (timer.unref) timer.unref(); // lets Node tests exit
+}
+scheduleAmbientPost();
 
 // wire buttons
 actionButtons.forEach(btn => {

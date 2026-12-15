@@ -125,7 +125,7 @@ export const DAY_END = [
   'Rent is still due. The plant is still dying. You are still here.'
 ];
 
-// Random timeline posts.
+// Timeline posts. Used for ambient posts that arrive on their own and for end-of-day chatter.
 export const SOCIAL_POSTS = [
   {
     user: 'OldCollegeFriend',
@@ -246,7 +246,21 @@ export const SOCIAL_POSTS = [
     handle: '@alwayswinning',
     text: 'Another win. Stack them. Don\'t stop.',
     avatar: 'W'
-  }
+  },
+  { user: 'OldCollegeFriend', handle: '@mike_gotpromoted', text: 'Morning run, closed a deal before breakfast. You love to see it.', avatar: 'M' },
+  { user: 'OldCollegeFriend', handle: '@mike_gotpromoted', text: 'Weekend in Aspen. Don’t ask how. (Ask how.)', avatar: 'M' },
+  { user: 'Ex', handle: '@notlookingback', text: 'Therapy is great. Highly recommend. For other people.', avatar: 'E' },
+  { user: 'Ex', handle: '@notlookingback', text: 'New city, new me, new playlist.', avatar: 'E' },
+  { user: 'TechBro', handle: '@justshipped', text: 'Day 400 of building in public. Revenue: a lot of followers.', avatar: 'T' },
+  { user: 'TechBro', handle: '@justshipped', text: 'Hot take: sleep is a subscription you can cancel.', avatar: 'T' },
+  { user: 'GymBro', handle: '@gainsonly', text: 'Rest days are a mindset. I do not have that mindset.', avatar: 'G' },
+  { user: 'GymBro', handle: '@gainsonly', text: 'Protein shakes today: 7. Personal best.', avatar: 'G' },
+  { user: 'Mom', handle: '@proudparent', text: 'Does anyone know how to turn off the caps lock? ASKING FOR ME.', avatar: 'P' },
+  { user: 'Mom', handle: '@proudparent', text: 'Made too much lasagna. Brayden is coming. You are welcome too.', avatar: 'P' },
+  { user: 'Neighbor', handle: '@dave_next_door', text: 'To whoever keeps parking on my curb: I know where you live. It is next door.', avatar: 'N' },
+  { user: 'Neighbor', handle: '@dave_next_door', text: 'Has anyone seen a goose?', avatar: 'N' },
+  { user: 'Coworker', handle: '@circleback', text: 'Per my last email, per my last email.', avatar: 'C' },
+  { user: 'Coworker', handle: '@circleback', text: 'Reminder: the microwave is not a place for fish.', avatar: 'C' }
 ];
 
 // People who post on the timeline.
