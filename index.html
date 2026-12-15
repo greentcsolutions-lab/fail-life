@@ -493,7 +493,7 @@
         <button class="ctrl" id="endDayBtn">End Day Early</button>
       </div>
       <div class="hint">3 actions per day. After the 3rd (or End Day), a new day begins.</div>
-      <div class="hint">Fail Life · v0.0.8</div>
+      <div class="hint">Fail Life · v0.0.10</div>
     </div>
 
     <!-- RIGHT: Social timeline -->
@@ -510,10 +510,10 @@
 
   <div class="game-over" id="gameOver">
     <div class="over-box">
-      <h2>GAME OVER</h2>
+      <h2>OBITUARY</h2>
       <p id="overMsg">Hope hit zero. You stopped trying.</p>
       <div class="over-stats" id="overStats"></div>
-      <button class="ctrl" id="copyBtn">Copy Stats</button>
+      <button class="ctrl" id="copyBtn">Copy obituary</button>
       <button id="restartBtn">Try Again (Why Not)</button>
     </div>
   </div>
@@ -986,7 +986,7 @@ function reset() {
   updateUI();
 }
 
-// ===== v0.0.8: real wins, rent, life events =====
+// ===== v0.0.10: real wins, rent, life events =====
 const CAST = {
   mike: { user: 'OldCollegeFriend', handle: '@mike_gotpromoted', avatar: 'M' },
   ex: { user: 'Ex', handle: '@notlookingback', avatar: 'E' },
@@ -1028,7 +1028,7 @@ FAIL.family = [
 
 // choice: [button, result, effects, follow-up event]
 const EVENTS = {
-  sub: { text: 'A customer says you put meat on their veggie sub.', choices: [
+  sub: { area: 'job', text: 'A customer says you put meat on their veggie sub.', choices: [
     ['Apologize and comp it', 'They stare, then take the free cookie.', { m: -8 }, 'niceInterview'],
     ['Insist it’s tofu', 'It was not tofu.', { h: 4 }, 'badInterview']] },
   niceInterview: { text: 'Your interviewer is the veggie sub customer. They remember the cookie.', choices: [
@@ -1048,26 +1048,120 @@ const EVENTS = {
   gooseWar: { text: 'The goose is waiting outside before your shift.', choices: [
     ['Fight it', 'You lose. Visibly.', { h: -8, s: 15 }],
     ['Take the long way', 'Late. Docked pay.', { m: -20 }]] },
-  loan: { text: 'Mike offers to “invest” $100 in you.', choices: [
+  loan: { area: 'social', text: 'Mike offers to “invest” $100 in you.', choices: [
     ['Take it', 'Surely no strings.', { m: 100 }, 'collect'],
     ['Decline', 'He calls it pride. It might be.', { h: 3 }]] },
   collect: { text: 'Mike wants $130 back. Tonight.', choices: [
     ['Pay up', 'You pay what you can.', { m: -130 }],
     ['Dodge him', 'He starts a thread about you.', { s: 20, post: 'Thread: lending money to “friends” 🧵' }]] },
-  resume: { text: 'Add “Excel wizard” to your résumé?', choices: [
+  resume: { area: 'job', text: 'Add “Excel wizard” to your résumé?', choices: [
     ['Lie', 'Recruiters love it.', {}, 'demo'],
     ['Stay honest', 'Zero callbacks. Clean conscience.', { s: -10 }]] },
   demo: { text: '“Great. Show us a pivot table. Now.”', choices: [
     ['Wing it', 'You click something with confidence.', { bluff: true }],
     ['Fake a power outage', 'They can see your screen is on.', { h: -4 }]] },
-  ex: { text: 'Your ex texts: “u up?”', choices: [
+  ex: { area: 'date', text: 'Your ex texts: “u up?”', choices: [
     ['Reply', 'You type for 40 minutes. You send “ya.”', { h: 6 }, 'screenshot'],
     ['Block', 'Peace. Suspicious, unfamiliar peace.', { s: -12 }]] },
   screenshot: { text: 'Your ex posted a screenshot of your reply.', choices: [
     ['Post back', 'It does not go your way.', { h: -10, s: 10 }],
     ['Say nothing', 'Dignity. Some.', { s: -5 }]] }
 };
-const STARTERS = ['sub', 'goose', 'loan', 'resume', 'ex'];
+// roll: [skill, pass text, pass effects, fail text, fail effects]
+Object.assign(EVENTS, {
+  ferret: { need: () => !state.house, text: 'Your landlord asks you to watch his ferret. It is “mostly” trained.', choices: [
+    ['Say yes', 'He hands you $20 and a glove.', { m: 20 }, 'ferretGone'],
+    ['Say no', 'He writes something down.', {}, 'spite']] },
+  ferretGone: { text: 'The ferret is gone. There is a new hole in the wall.', choices: [
+    ['Buy a lookalike', 'This one has a different personality.', { m: -40 }, 'lookalike'],
+    ['Confess', 'Honesty costs $10 a cycle.', { rent: 10, h: -4 }]] },
+  lookalike: { text: 'The landlord says his ferret never used to bite.', choices: [
+    ['Act surprised', 'You gasp.', { roll: ['cha', 'He blames himself.', { h: 8 }, 'He scans its chip.', { rent: 20, s: 15 }] }],
+    ['Offer him a bandage', 'He accepts, suspiciously.', { m: -5 }]] },
+  spite: { text: 'Your landlord has not forgotten the ferret thing.', choices: [
+    ['Apologize to the ferret', 'The ferret does not accept.', { h: -5 }],
+    ['Stand firm', 'Rent goes up. Ferret tax.', { rent: 15 }]] },
+
+  wedding: { area: 'family', text: 'Cousin Brayden invites you to his wedding. The registry starts at $40.', choices: [
+    ['Go with a gift', 'You buy the cheapest spoon set.', { m: -40 }, 'toast'],
+    ['Skip it', 'Mom sends every photo.', { h: -5, s: -5 }]] },
+  toast: { text: 'Someone hands you the mic. You are the surprise toast.', choices: [
+    ['Wing the toast', 'You tap the glass too hard.', { roll: ['cha', 'Tears. Applause. Someone asks for your number.', { up: 'date', h: 8 }, 'You mention his ex. Twice.', { h: -12, s: 10 }] }],
+    ['Hide in the bathroom', 'You miss the cake.', { h: -4 }]] },
+
+  bench: { area: 'gym', text: 'A man at the gym says you are on “his” bench.', choices: [
+    ['Move', 'You now train by the vending machine.', { h: -5 }],
+    ['Arm-wrestle him', 'A crowd forms.', { roll: ['str', 'You win. You feel enormous.', { up: 'gym', h: 10 }, 'Something pops. It was you.', { down: 'gym', h: -8 }] }, 'powder']] },
+  powder: { text: 'The bench man offers you his “special” protein powder.', choices: [
+    ['Drink it', 'It was pancake mix and spite.', { h: -4, s: 10 }],
+    ['Read the label', 'You squint.', { roll: ['int', 'It is chalk. You report him.', { h: 12 }, 'You cannot read it. You drink it anyway.', { h: -8 }] }]] },
+
+  guru: { area: 'biz', text: 'A man in a rented sports car will teach you passive income for $50.', choices: [
+    ['Pay him', 'He calls you “king.”', { m: -50 }, 'module'],
+    ['Walk away', 'He calls you “broke-minded.”', { s: 4 }]] },
+  module: { text: 'Module 1 is recruiting your family.', choices: [
+    ['Recruit Mom', 'She sends $60.', { m: 60 }, 'momAsks'],
+    ['Demand a refund', 'You use your firm voice.', { roll: ['cha', 'He refunds you to make it stop.', { m: 50 }, 'He blocks you.', { h: -8 }] }]] },
+  momAsks: { text: 'Mom wants to know where her $60 went.', choices: [
+    ['Pay her back', 'She counts it in front of you.', { m: -60 }],
+    ['Say it’s compounding', 'She asks what that means.', { roll: ['int', 'You explain. She is impressed.', { h: 6 }, 'You cannot explain. Family support drops.', { down: 'family', s: 10 }] }]] },
+
+  weekend: { area: 'job', need: () => state.lv.job > 0, text: 'Your boss asks you to work the weekend, unpaid, “for exposure.”', choices: [
+    ['Work the weekend', 'You miss two naps.', { s: 20 }, 'credit'],
+    ['Refuse', 'Freedom. For now.', { h: 6 }, 'newHire']] },
+  credit: { text: 'Your boss presents your weekend work as his own.', choices: [
+    ['Speak up', 'Your voice cracks.', { roll: ['cha', 'The room turns. You get the title.', { up: 'job' }, '“Not a team player.” Demoted.', { down: 'job', h: -8 }] }],
+    ['Clap politely', 'You clap the longest.', { h: -10 }]] },
+  newHire: { text: 'The new hire who said yes is now your supervisor.', choices: [
+    ['Congratulate them', 'They ask you to get coffee.', { h: -8 }],
+    ['Outwork them', 'You stay late out of spite.', { s: 18, h: 4 }]] },
+
+  plant: { text: 'Your plant has one leaf left.', choices: [
+    ['Give it everything', 'Premium soil. You eat crackers.', { m: -15 }, 'thriving'],
+    ['Let nature decide', 'Nature decides quickly.', { h: -6 }]] },
+  thriving: { text: 'The plant is thriving. It is the only thing that is.', choices: [
+    ['Be proud', 'You show strangers photos.', { h: 14 }],
+    ['Confide in it', 'Great listener. That worries you.', { s: -20 }]] },
+
+  wallet: { text: 'You find a wallet with $80 and a photo of a very large man.', choices: [
+    ['Return it', 'He cries a little.', {}, 'grateful'],
+    ['Keep the cash', 'Finders, keepers.', { m: 80 }, 'largeMan']] },
+  grateful: { text: 'The large man is a recruiter. He says honesty is rare.', choices: [
+    ['Take the interview', 'He vouches for you.', { up: 'job' }],
+    ['Ask for cash instead', 'He is disappointed. He pays.', { m: 30, h: -4 }]] },
+  largeMan: { text: 'The very large man knows where you live.', choices: [
+    ['Pay with interest', 'He thanks you, menacingly.', { m: -100 }],
+    ['Stand your ground', 'You puff up.', { roll: ['str', 'He respects it. You keep the money.', { h: 8 }, 'You lose the money and gain a black eye.', { m: -80, h: -10 }] }]] },
+
+  parents: { area: 'date', need: () => state.lv.date > 0, text: 'Your partner wants you to meet their parents.', choices: [
+    ['Dress up', 'The shirt still has the tag.', { m: -25 }, 'dinner'],
+    ['Postpone', 'You cite a “work thing.”', { roll: ['cha', 'They buy it.', { s: -5 }, 'They do not buy it.', { down: 'date', h: -6 }] }]] },
+  dinner: { text: 'Their dad asks for your five-year plan.', choices: [
+    ['Lie confidently', 'You say “logistics.”', { roll: ['int', 'He buys it. He likes you.', { h: 12 }, 'He has follow-up questions.', { down: 'date', h: -8 }] }],
+    ['Tell the truth', 'You say “rent.”', { roll: ['cha', 'Refreshing. You get seconds.', { h: 8 }, 'A long silence with gravy.', { h: -8, s: 10 }] }]] }
+});
+
+function apply(fx) {
+  state.hope = Math.min(100, state.hope + (fx.h || 0));
+  state.money = Math.max(0, state.money + (fx.m || 0));
+  state.stress = clamp(state.stress + (fx.s || 0));
+  if (fx.rent) state.rent += fx.rent;
+  if (fx.down && state.lv[fx.down] > 0) state.lv[fx.down]--;
+  if (fx.up && !(fx.up === 'date' && state.lv.date >= 2)) win(fx.up); // no skipping to marriage
+}
+
+Object.assign(EVENTS, {
+  tutorial: { area: 'skill', text: 'A stranger asks you to “quickly” teach them what you just learned.', choices: [
+    ['Teach them', 'You clear your throat.', { roll: ['int', 'They are thrilled. You feel useful.', { h: 10 }, 'You teach it wrong. They are thrilled anyway.', { h: -6, s: 8 }] }],
+    ['Say you are busy', 'You are not busy.', { s: -3 }]] },
+  karaoke: { area: 'social', text: 'Your friends drag you to karaoke.', choices: [
+    ['Sing', 'You pick a song with a key change.', { roll: ['cha', 'You can sing. Nobody expected that.', { up: 'social', h: 8 }, 'The key change wins.', { h: -10, s: 12 }] }],
+    ['Hold the coats', 'You are the coat person now.', { s: -5 }]] },
+  exposure: { area: 'biz', text: 'Your first customer offers to pay in “exposure.”', choices: [
+    ['Accept', 'You get a tag in a post.', { h: -4 }],
+    ['Demand real money', 'You use your invoice voice.', { roll: ['cha', 'They pay. Slowly, and with a sigh.', { m: 60 }, 'They ghost you and still use your work.', { h: -8, s: 8 }] }]] }
+});
+const STARTERS = ['sub', 'goose', 'loan', 'resume', 'ex', 'ferret', 'wedding', 'bench', 'guru', 'weekend', 'plant', 'wallet', 'parents', 'tutorial', 'karaoke', 'exposure'];
 
 const rentEl = document.getElementById('rentVal');
 const builtEl = document.getElementById('builtVal');
@@ -1149,20 +1243,26 @@ function burnout() {
 }
 
 function choose([label, result, fx, next]) {
+  const question = eventText.textContent;
+  let outcome = result;
   pending = false;
   eventBox.classList.remove('show');
   addLog(result, 'neutral');
-  if (DUMB[label]) note(DUMB[label], `${eventText.textContent} You chose “${label}.” ${result}`);
-  state.hope = Math.min(100, state.hope + (fx.h || 0));
-  state.money = Math.max(0, state.money + (fx.m || 0));
-  state.stress = clamp(state.stress + (fx.s || 0));
-  if (fx.up) win(fx.up);
+  apply(fx);
+  if (fx.roll) {
+    const [skill, yes, yesFx, no, noFx] = fx.roll;
+    const passed = Math.random() < 0.3 + 0.14 * state.sk[skill];
+    outcome = passed ? yes : no;
+    addLog(outcome, passed ? 'neutral' : 'fail');
+    apply(passed ? yesFx : noFx);
+  }
+  if (DUMB[label]) note(DUMB[label], `${question} You chose “${label}.” ${outcome}`);
   if (fx.bluff) {
     if (state.sk.int) win('job');
     else { state.hope -= 10; addLog('It was not a pivot table.'); }
   }
   if (fx.post) post('mike', fx.post);
-  if (next) state.queue.push({ day: state.day + 3, id: next });
+  if (next) state.queue.push({ day: state.day + 1, id: next });
   if (state.hope <= 0) endGame();
   else updateUI();
 }
@@ -1173,9 +1273,12 @@ function nextEvent() {
   if (due >= 0) {
     id = state.queue.splice(due, 1)[0].id;
   } else {
-    const fresh = STARTERS.filter(k => !state.seen.includes(k));
-    if (!fresh.length || Math.random() > 0.6) return;
-    id = rand(fresh);
+    const fresh = STARTERS.filter(k => !state.seen.includes(k) && (!EVENTS[k].need || EVENTS[k].need()));
+    const linked = fresh.filter(k => EVENTS[k].area && state.day - (state.last[EVENTS[k].area] ?? -99) <= 2);
+    const wild = fresh.filter(k => !EVENTS[k].area);
+    const pool = linked.length && (Math.random() < 0.75 || !wild.length) ? linked : wild;
+    if (!pool.length || Math.random() > (pool === linked ? 0.8 : 0.4)) return;
+    id = rand(pool);
     state.seen.push(id);
   }
   pending = true;
@@ -1283,6 +1386,7 @@ function disaster() {
 
 doAction = function (type) {
   if (!state.alive || state.actionsLeft <= 0 || pending) return;
+  state.last[type] = state.day;
   const lv = state.lv;
   const spend = () => { state.actionsLeft--; state.attempts++; };
   const finish = () => {
@@ -1365,7 +1469,7 @@ advanceDay = function () {
   if (state.hope <= 0) { endGame(); return; }
   if (maxed) state.stress = 100;
   if (!quiet && state.stress < 100) {
-    const roll = Math.random();
+    const roll = state.queue.some(q => q.day <= state.day) ? 1 : Math.random(); // due follow-ups go first
     if (state.lv.gym > 0 && roll < 0.12) competition();
     else if (state.day > 4 && roll >= 0.12 && roll < 0.24) disaster();
     else nextEvent();
@@ -1426,13 +1530,13 @@ reset = function () {
   eventBox.classList.remove('show');
   base.reset();
   const zero = () => Object.fromEntries(Object.keys(AREAS).map(k => [k, 0]));
-  Object.assign(state, { lv: zero(), miss: zero(), rent: 60, rentDay: 5, strikes: 0, queue: [], seen: [], sk: { cha: 0, int: 0, str: 0 }, unspent: 0, house: false, goals: { savings: false, trophy: false }, steadySince: 0, dumb: { score: 0, text: '' }, peak: { job: 0, date: 0, house: false, savings: false } });
+  Object.assign(state, { lv: zero(), miss: zero(), rent: 60, rentDay: 5, strikes: 0, queue: [], seen: [], sk: { cha: 0, int: 0, str: 0 }, unspent: 0, house: false, goals: { savings: false, trophy: false }, steadySince: 0, last: {}, dumb: { score: 0, text: '' }, peak: { job: 0, date: 0, house: false, savings: false } });
   updateUI();
 };
 
 // ===== Obituary =====
 // Higher number = dumber. Sensible choices are not listed.
-const DUMB = { 'Fight it': 6, 'Blame the goose': 6, 'Say it was tofu again': 6, 'Insist it’s tofu': 5, 'Wing it': 5, 'Reply': 4, 'Post back': 4 };
+const DUMB = { 'Fight it': 6, 'Blame the goose': 6, 'Say it was tofu again': 6, 'Insist it’s tofu': 5, 'Wing it': 5, 'Reply': 4, 'Post back': 4, 'Arm-wrestle him': 6, 'Recruit Mom': 6, 'Buy a lookalike': 5, 'Drink it': 5, 'Say it’s compounding': 5, 'Wing the toast': 4, 'Lie confidently': 4 };
 const copyBtn = document.getElementById('copyBtn');
 
 function note(score, text) {
