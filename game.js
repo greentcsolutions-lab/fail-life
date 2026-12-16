@@ -467,15 +467,16 @@ function odds(type) {
   return chance + 0.025 * (state.miss[type] || 0) + c * state.sk.cha + i * state.sk.int + t * state.sk.str;
 }
 
-function modal(text, buttons) {
+function modal(text, buttons, title = 'LIFE HAPPENS') {
   pending = true;
+  eventTitle.textContent = title;
   eventText.textContent = text;
   eventChoices.innerHTML = '';
   buttons.forEach(([label, run]) => {
     const b = document.createElement('button');
     b.className = 'ctrl';
     b.textContent = label;
-    b.onclick = () => { pending = false; eventBox.classList.remove('show'); run(); };
+    b.onclick = () => { pending = false; eventTitle.textContent = 'LIFE HAPPENS'; eventBox.classList.remove('show'); run(); };
     eventChoices.appendChild(b);
   });
   eventBox.classList.add('show');
@@ -612,6 +613,7 @@ function advanceDay() {
   if (!state.alive) return;
   if (state.hope <= 0) { endGame(); return; }
   if (maxed) state.stress = 100;
+  saveRun(); // a safe point, before today's event is picked
   if (!quiet && state.stress < 100) {
     const roll = state.queue.some(q => q.day <= state.day) ? 1 : Math.random(); // due follow-ups go first
     if (state.lv.gym > 0 && roll < 0.12) competition();
@@ -627,6 +629,8 @@ function endGame(reason) {
   eventBox.classList.remove('show');
   if (reason) overMsg.textContent = reason;
   obituary(reason);
+  clearRun();
+  if (recordRun()) overMsg.textContent = `New best run. ${overMsg.textContent}`;
 };
 
 function updateUI() {
@@ -667,6 +671,7 @@ function updateUI() {
     if (state.stress >= 100) burnout();
     else if (state.unspent > 0) pickSkill();
   }
+  if (!busy && !pending && state.alive) saveRun();
 };
 
 function reset() {
@@ -721,6 +726,56 @@ copyBtn.onclick = async () => {
     copyBtn.textContent = 'Copy failed. Select the text instead.';
   }
 };
+
+// ===== Saving =====
+// The current run autosaves in this browser (localStorage). The best finished runs are kept too.
+const RUN_KEY = 'failLife.run';
+const BEST_KEY = 'failLife.best';
+const LOVE_STAGES = ['Single', 'Seeing someone', 'In a relationship', 'Going steady', 'Married'];
+const eventTitle = document.getElementById('eventTitle');
+const store = {
+  get(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
+  set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode or storage full */ } },
+  remove(key) { try { localStorage.removeItem(key); } catch { /* ignore */ } }
+};
+
+function saveRun() {
+  store.set(RUN_KEY, { v: 1, state, log: logEl.innerHTML, timeline: timelineEl.innerHTML, recent: recentPosts });
+}
+
+function loadRun() {
+  const run = store.get(RUN_KEY);
+  return run && run.v === 1 && run.state && run.state.alive ? run : null;
+}
+
+function clearRun() {
+  store.remove(RUN_KEY);
+}
+
+// Files a finished run in the top 5. Returns true if it is the new best.
+function recordRun() {
+  if (state.recorded) return false;
+  state.recorded = true;
+  const p = state.peak;
+  const run = {
+    days: state.day, tries: state.attempts, score: p.job + p.date,
+    career: p.job ? CAREER[p.job - 1] : 'Never hired', love: LOVE_STAGES[p.date], dumb: state.dumb.text
+  };
+  const runs = (store.get(BEST_KEY) || []).concat(run)
+    .sort((a, b) => b.days - a.days || b.score - a.score).slice(0, 5);
+  store.set(BEST_KEY, runs);
+  return runs[0] === run;
+}
+
+function showBestRuns() {
+  if (pending) return;
+  const runs = store.get(BEST_KEY) || [];
+  const clip = t => !t ? 'Nothing stood out.' : t.length > 90 ? t.slice(0, 90) + '…' : t;
+  const text = runs.length
+    ? runs.map((r, i) => `${i + 1}. ${r.days} days · ${r.career} · ${r.love}\n${clip(r.dumb)}`).join('\n\n')
+    : 'No finished runs yet. Go fail something.';
+  modal(text, [['Close', () => {}]], 'BEST RUNS');
+}
 
 // ===== Timeline clock =====
 // Posts are stamped with the clock and age as it moves: when you act, when a day ends,
@@ -782,9 +837,24 @@ actionButtons.forEach(btn => {
 
 endDayBtn.addEventListener('click', endDayEarly);
 restartBtn.addEventListener('click', reset);
+document.getElementById('runsBtn').addEventListener('click', showBestRuns);
+document.getElementById('newRunBtn').addEventListener('click', () => {
+  if (pending) return;
+  modal('Abandon this run? Your best runs are kept.', [['Start over', reset], ['Keep playing', () => {}]]);
+});
 
 // start
+// Pick up a saved run if there is one, otherwise start fresh.
+const savedRun = loadRun();
 reset();
+if (savedRun) {
+  Object.assign(state, savedRun.state);
+  logEl.innerHTML = savedRun.log;
+  timelineEl.innerHTML = savedRun.timeline;
+  recentPosts.splice(0, recentPosts.length, ...(savedRun.recent || []));
+  addLog('You pick up where you left off.', 'neutral');
+  updateUI();
+}
 
 // Content check: warns in the console about bad storyline ids, areas or effect names.
 function validateContent() {

@@ -103,9 +103,9 @@
         <button class="action col-span-3" data-act="house">Buy a House ($1,500)</button>
       </section>
 
-      <div class="flex gap-2.5"><button id="endDayBtn" class="ctrl">End Day Early</button></div>
+      <div class="flex gap-2.5"><button id="endDayBtn" class="ctrl">End Day Early</button><button id="runsBtn" class="ctrl">Best Runs</button><button id="newRunBtn" class="ctrl">New Run</button></div>
       <p class="mt-2.5 text-center text-xs text-muted">3 actions per day. After the 3rd (or End Day), a new day begins.</p>
-      <p class="mt-2.5 text-center text-xs text-muted">Fail Life · v0.1.1</p>
+      <p class="mt-2.5 text-center text-xs text-muted">Fail Life · v0.1.2</p>
     </main>
 
     <!-- Timeline -->
@@ -133,8 +133,8 @@
   <!-- Life happens -->
   <div id="eventModal" class="game-over">
     <div class="over-box">
-      <h2 class="mb-3 font-pixel text-base text-accent">LIFE HAPPENS</h2>
-      <p id="eventText" class="mb-4 text-sm leading-normal text-muted"></p>
+      <h2 id="eventTitle" class="mb-3 font-pixel text-base text-accent">LIFE HAPPENS</h2>
+      <p id="eventText" class="mb-4 whitespace-pre-line text-sm leading-normal text-muted"></p>
       <div id="eventChoices" class="flex flex-col gap-2"></div>
     </div>
   </div>
