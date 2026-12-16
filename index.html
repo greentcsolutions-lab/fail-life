@@ -21,6 +21,10 @@
   /* Component classes for markup that game.js creates at runtime. */
   @layer components {
     .panel { @apply rounded-xl border border-line bg-panel; }
+    .slot { @apply rounded-lg border border-line bg-[#15181e] px-2 py-1.5 text-left text-[11.5px] leading-tight hover:border-accent; }
+    .slot.empty { @apply text-muted/60 hover:border-line; }
+    .slot-name { @apply block text-[9.5px] uppercase tracking-wider text-muted; }
+    .chip { @apply rounded-md border border-line bg-[#252930] px-2 py-1 text-[12px] hover:bg-[#2e333c]; }
     .action { @apply rounded-lg border border-line bg-panel px-2 py-3 text-[13.5px] font-semibold transition hover:-translate-y-px hover:border-accent hover:bg-[#22262f] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0 disabled:hover:border-line disabled:hover:bg-panel; }
     .ctrl { @apply flex-1 rounded-lg border border-line bg-[#252930] px-3 py-2.5 text-[13px] font-semibold hover:bg-[#2e333c] disabled:cursor-not-allowed disabled:opacity-45; }
     .stat-label { @apply text-[11px] uppercase tracking-wider text-muted; }
@@ -90,6 +94,13 @@
         <div class="col-span-2 flex flex-col gap-1"><div class="stat-label">Skills</div><div id="skillVal" class="stat-value text-[14px]"></div></div>
       </section>
 
+      <section class="panel mb-3.5 px-3 py-3">
+        <div class="mb-2 flex items-center justify-between"><span class="stat-label">Gear</span><span id="bagCount" class="text-[11px] text-muted"></span></div>
+        <div id="gearSlots" class="grid grid-cols-4 gap-1.5"></div>
+        <div id="bagItems" class="mt-2 flex flex-wrap gap-1.5"></div>
+        <div id="gearSets" class="goal-row mt-2"></div>
+      </section>
+
       <section id="actions" class="mb-3.5 grid grid-cols-3 gap-2">
         <button class="action" data-act="job">Apply for Job</button>
         <button class="action" data-act="date">Ask Someone Out</button>
@@ -100,12 +111,13 @@
         <button class="action" data-act="family">Call Mom</button>
         <button class="action" data-act="gig">Work a Gig Shift</button>
         <button class="action" data-act="rest">Rest</button>
-        <button class="action col-span-3" data-act="house">Buy a House ($1,500)</button>
+        <button class="action" data-act="scavenge">Scavenge</button>
+        <button class="action col-span-2" data-act="house">Buy a House ($1,500)</button>
       </section>
 
-      <div class="flex gap-2.5"><button id="endDayBtn" class="ctrl">End Day Early</button><button id="runsBtn" class="ctrl">Best Runs</button><button id="newRunBtn" class="ctrl">New Run</button></div>
+      <div class="flex gap-2.5"><button id="endDayBtn" class="ctrl">End Day Early</button><button id="marketBtn" class="ctrl">Market</button><button id="runsBtn" class="ctrl">Best Runs</button><button id="newRunBtn" class="ctrl">New Run</button></div>
       <p class="mt-2.5 text-center text-xs text-muted">3 actions per day. After the 3rd (or End Day), a new day begins.</p>
-      <p class="mt-2.5 text-center text-xs text-muted">Fail Life · v0.1.2</p>
+      <p class="mt-2.5 text-center text-xs text-muted">Fail Life · v0.2.0</p>
     </main>
 
     <!-- Timeline -->

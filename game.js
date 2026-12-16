@@ -1,5 +1,5 @@
 // Fail Life game logic. Text, storylines and tables live in content.js.
-import { FAIL, BIZ_OP_FAIL, DAY_END, SOCIAL_POSTS, CAST, REACT, AREAS, CAREER, PAY, MAX, STAGE_MSG, PROMO_FAIL, DATE_FAIL, WEIGHT, DISASTERS, DUMB, EVENTS, STARTERS } from './content.js';
+import { FAIL, BIZ_OP_FAIL, DAY_END, SOCIAL_POSTS, CAST, REACT, AREAS, CAREER, PAY, MAX, STAGE_MSG, PROMO_FAIL, DATE_FAIL, WEIGHT, DISASTERS, DUMB, EVENTS, STARTERS, ITEMS, SETS, SCAVENGE } from './content.js';
 // special skill outcome handled in code (biz op drain)
 
 // Social media style posts
@@ -115,7 +115,7 @@ function drawStats() {
 
   const canAct = state.alive && state.actionsLeft > 0;
   actionButtons.forEach(btn => btn.disabled = !canAct);
-  endDayBtn.disabled = !state.alive || state.actionsLeft === 3;
+  endDayBtn.disabled = !state.alive || state.actionsLeft >= dayActions();
 }
 
 function attempt(type) {
@@ -139,14 +139,14 @@ function attempt(type) {
       state.money += pay;
       state.hope += 4 + Math.random() * 5;
       state.stress = Math.max(0, state.stress - (6 + Math.random() * 5));
-      state.hope -= 3 + Math.random() * 4;
+      state.hope -= failHope(3 + Math.random() * 4);
       state.hadSuccessToday = true;
       state.carryOver = false;
     } else {
       const msg = rand(FAIL.jobReject);
       addLog(msg, 'fail');
-      state.hope -= 4 + Math.random() * 5;
-      state.stress += 4 + Math.random() * 5;
+      state.hope -= failHope(4 + Math.random() * 5);
+      state.stress += failStress(4 + Math.random() * 5);
       if (Math.random() < 0.25) {
         state.money -= Math.floor(Math.random() * 10) + 2;
       }
@@ -166,14 +166,14 @@ function attempt(type) {
       state.money += pay;
       state.hope += 5 + Math.random() * 6;
       state.stress = Math.max(0, state.stress - (5 + Math.random() * 4));
-      state.hope -= 4 + Math.random() * 5; // still stings
+      state.hope -= failHope(4 + Math.random() * 5); // still stings
       state.hadSuccessToday = true;
       state.carryOver = false;
     } else {
       const msg = rand(FAIL.bizReject);
       addLog(msg, 'fail');
-      state.hope -= 4 + Math.random() * 5;
-      state.stress += 4 + Math.random() * 5;
+      state.hope -= failHope(4 + Math.random() * 5);
+      state.stress += failStress(4 + Math.random() * 5);
       if (Math.random() < 0.4) {
         state.money -= Math.floor(Math.random() * 20) + 5;
       }
@@ -187,13 +187,13 @@ function attempt(type) {
       state.money = Math.max(0, state.money - cost);
       addLog(BIZ_OP_FAIL, 'fail');
       addLog(`They took $${cost}. No refund.`, 'neutral');
-      state.hope -= 8 + Math.random() * 7;
-      state.stress += 8 + Math.random() * 6;
+      state.hope -= failHope(8 + Math.random() * 7);
+      state.stress += failStress(8 + Math.random() * 6);
     } else {
       const msg = rand(FAIL.skill);
       addLog(msg, 'fail');
-      state.hope -= 4 + Math.random() * 5;
-      state.stress += 4 + Math.random() * 5;
+      state.hope -= failHope(4 + Math.random() * 5);
+      state.stress += failStress(4 + Math.random() * 5);
       if (Math.random() < 0.3) {
         state.money -= Math.floor(Math.random() * 12) + 3;
       }
@@ -203,8 +203,8 @@ function attempt(type) {
   } else {
     const msg = rand(FAIL[type]);
     addLog(msg, 'fail');
-    state.hope -= 4 + Math.random() * 5;
-    state.stress += 4 + Math.random() * 5;
+    state.hope -= failHope(4 + Math.random() * 5);
+    state.stress += failStress(4 + Math.random() * 5);
     if (Math.random() < 0.35) {
       state.money -= Math.floor(Math.random() * 15) + 4;
     }
@@ -262,7 +262,7 @@ function rollOverDay() {
 }
 
 function endDayEarly() {
-  if (!state.alive || state.actionsLeft === 3) return;
+  if (!state.alive || state.actionsLeft >= dayActions()) return;
   state.hope -= 5 * state.actionsLeft; // quitting early costs Hope
   state.actionsLeft = 0;
   if (state.hope <= 0) endGame(); else advanceDay();
@@ -353,9 +353,13 @@ function win(type) {
 }
 
 function payRent() {
-  if (state.money >= state.rent) {
-    state.money -= state.rent;
-    addLog(`Rent paid: $${state.rent}. You are briefly a functioning adult.`, 'neutral');
+  const due = Math.max(0, state.rent - bonus().rentCut) + state.next.rent;
+  state.next.rent = 0;
+  if (state.money >= due) {
+    state.money -= due;
+    addLog(`Rent paid: $${due}. You are briefly a functioning adult.`, 'neutral');
+  } else if (consumeItem('overdraft')) {
+    addLog('Your Overdraft Coupon covers the rent. Barely.', 'neutral');
   } else if (state.lv.family > 0) {
     state.lv.family--;
     addLog('Rent bounces. Mom covers it, and mentions Brayden.', 'neutral');
@@ -381,7 +385,7 @@ function burnout() {
   b.className = 'ctrl';
   b.textContent = 'Lie on the floor';
   b.onclick = () => {
-    const midDay = state.actionsLeft < 3; // also forfeit the rest of today
+    const midDay = state.actionsLeft < dayActions(); // also forfeit the rest of today
     pending = false;
     eventBox.classList.remove('show');
     state.stress = 50;
@@ -410,14 +414,14 @@ function choose({ label, result, fx = {}, next }) {
   apply(fx);
   if (fx.roll) {
     const { skill, pass: yes, passFx: yesFx, fail: no, failFx: noFx } = fx.roll;
-    const passed = Math.random() < 0.3 + 0.14 * state.sk[skill];
+    const passed = Math.random() < 0.3 + 0.14 * (state.sk[skill] + bonus()[skill]);
     outcome = passed ? yes : no;
     addLog(outcome, passed ? 'neutral' : 'fail');
     apply(passed ? yesFx : noFx);
   }
   if (DUMB[label]) note(DUMB[label], `${question} You chose “${label}.” ${outcome}`);
   if (fx.bluff) {
-    if (state.sk.int) win('job');
+    if (state.sk.int + bonus().int > 0) win('job');
     else { state.hope -= 10; addLog('It was not a pivot table.'); }
   }
   if (fx.post) post('mike', fx.post);
@@ -464,7 +468,8 @@ function odds(type) {
   if (type === 'date') chance = [.16, .11, .08, .06][state.lv.date];
   if (type === 'skill') chance = 0.15;
   const [c, i, t] = WEIGHT[type];
-  return chance + 0.025 * (state.miss[type] || 0) + c * state.sk.cha + i * state.sk.int + t * state.sk.str;
+  const b = bonus();
+  return chance + 0.025 * (state.miss[type] || 0) + c * (state.sk.cha + b.cha) + i * (state.sk.int + b.int) + t * (state.sk.str + b.str) + (b.odds[type] || 0) + (b.odds.all || 0);
 }
 
 function modal(text, buttons, title = 'LIFE HAPPENS') {
@@ -515,12 +520,13 @@ function competition() {
 
 function disaster() {
   const has = k => k === 'money' ? state.money >= 100 : k === 'house' ? state.house
-    : k === 'skill' ? Object.values(state.sk).some(v => v > 0) : state.lv[k] > 0;
+    : k === 'skill' ? Object.values(state.sk).some(v => v > 0) : k === 'gear' ? ownedItems().length > 0 : state.lv[k] > 0;
   const list = DISASTERS.filter(d => has(d[0]));
   if (!list.length) return;
   const [k, text] = rand(list);
   if (k === 'money') { state.money = Math.floor(state.money / 2); state.goals.savings = false; }
   else if (k === 'house') { state.house = false; state.rent = 60; }
+  else if (k === 'gear') loseItem();
   else if (k === 'skill') state.sk[rand(Object.keys(state.sk).filter(x => state.sk[x] > 0))]--;
   else state.lv[k]--;
   addLog(text);
@@ -556,12 +562,17 @@ function doAction(type) {
     addLog('You lie down. Nothing goes wrong, mostly because nothing happens.', 'neutral');
     return finish();
   }
+  if (type === 'scavenge') {
+    spend();
+    scavenge();
+    return finish();
+  }
   if (type === 'gig') {
     spend();
-    const pay = 14 + rnd(15);
+    const pay = 14 + rnd(15) + bonus().gigPay;
     state.money += pay;
     state.stress = clamp(state.stress + 9);
-    state.hope -= 3 + Math.random() * 3;
+    state.hope -= failHope(3 + Math.random() * 3);
     addLog(`Gig shift. One-star rating, but you keep the $${pay}.`, 'neutral');
     return finish();
   }
@@ -575,7 +586,13 @@ function doAction(type) {
   }
 
   const miss = state.miss[type] || 0;
-  if ((type === 'skill' || lv[type] < MAX[type]) && Math.random() < odds(type)) {
+  const canWin = type === 'skill' || lv[type] < MAX[type];
+  let rolled = canWin && Math.random() < odds(type);
+  if (canWin && !rolled && (type === 'date' || type === 'social') && consumeItem('apology')) {
+    addLog('You send the 2 AM apology text. Round two.', 'neutral');
+    rolled = Math.random() < odds(type);
+  }
+  if (rolled) {
     spend();
     win(type);
     return finish();
@@ -585,8 +602,8 @@ function doAction(type) {
   if ((type === 'job' && lv.job) || (type === 'date' && lv.date)) {
     spend();
     addLog(rand(type === 'job' ? PROMO_FAIL : DATE_FAIL));
-    state.hope -= 4 + Math.random() * 5;
-    state.stress = clamp(state.stress + 4 + Math.random() * 5);
+    state.hope -= failHope(4 + Math.random() * 5);
+    state.stress = clamp(state.stress + failStress(4 + Math.random() * 5));
     if (Math.random() < 0.5) post(...REACT[type]);
     return finish();
   }
@@ -601,6 +618,17 @@ function newDay() {
   state.money += PAY[L.job] + rnd(12 * L.biz + 1);
   state.hope = Math.min(100, state.hope + L.date + L.social);
   state.stress = clamp(state.stress - 4 * L.gym - 2 * L.social);
+  const b = bonus();
+  state.money = Math.max(0, state.money + Math.round(PAY[L.job] * b.payPct) + b.moneyDay);
+  state.hope = Math.min(100, state.hope + b.hopeDay + state.next.hope);
+  state.next.hope = 0;
+  state.stress = clamp(state.stress + b.stressDay);
+  state.actionsLeft += b.actions;
+  if (state.crypto) {
+    const r = Math.random();
+    if (r < 0.2) { state.money += 100; addLog('The crypto course finally pays. +$100.', 'day'); }
+    else if (r < 0.28) { state.money = 0; state.crypto = false; addLog('The coin crashes. So does your account.'); }
+  }
   if (state.day >= state.rentDay) payRent();
 }
 
@@ -671,6 +699,7 @@ function updateUI() {
     if (state.stress >= 100) burnout();
     else if (state.unspent > 0) pickSkill();
   }
+  drawGear();
   if (!busy && !pending && state.alive) saveRun();
 };
 
@@ -679,7 +708,7 @@ function reset() {
   eventBox.classList.remove('show');
   startRun();
   const zero = () => Object.fromEntries(Object.keys(AREAS).map(k => [k, 0]));
-  Object.assign(state, { lv: zero(), miss: zero(), rent: 60, rentDay: 5, strikes: 0, queue: [], seen: [], sk: { cha: 0, int: 0, str: 0 }, unspent: 0, house: false, goals: { savings: false, trophy: false }, steadySince: 0, last: {}, dumb: { score: 0, text: '' }, peak: { job: 0, date: 0, house: false, savings: false } });
+  Object.assign(state, { lv: zero(), miss: zero(), rent: 60, rentDay: 5, strikes: 0, queue: [], seen: [], sk: { cha: 0, int: 0, str: 0 }, unspent: 0, house: false, goals: { savings: false, trophy: false }, steadySince: 0, last: {}, gear: emptyGear(), bag: [], shop: { day: 0, stock: [] }, next: { hope: 0, rent: 0 }, crypto: false, dumb: { score: 0, text: '' }, peak: { job: 0, date: 0, house: false, savings: false } });
   updateUI();
 };
 
@@ -726,6 +755,234 @@ copyBtn.onclick = async () => {
     copyBtn.textContent = 'Copy failed. Select the text instead.';
   }
 };
+
+// ===== Items =====
+// Gear gives bonuses while worn; consumables are used from the bag. Item data lives in content.js.
+const SLOTS = ['head', 'chest', 'pants', 'feet', 'neck', 'ringL', 'ringR'];
+const SLOT_LABEL = { head: 'Head', chest: 'Chest', pants: 'Pants', feet: 'Feet', neck: 'Neck', ringL: 'Left ring', ringR: 'Right ring' };
+const gearSlotsEl = document.getElementById('gearSlots');
+const bagEl = document.getElementById('bagItems');
+const bagCountEl = document.getElementById('bagCount');
+const setsEl = document.getElementById('gearSets');
+const marketBtn = document.getElementById('marketBtn');
+
+const sign = v => (v > 0 ? '+' : '') + v;
+const pct = v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`;
+const FX_TEXT = {
+  shield: v => `${Math.round(v * 100)}% less Hope lost on fails`,
+  calm: v => `${Math.round(v * 100)}% less Stress from fails`,
+  hopeDay: v => `${sign(v)} Hope a day`,
+  stressDay: v => `${sign(v)} Stress a day`,
+  moneyDay: v => `${sign(v)} dollars a day`,
+  gigPay: v => `${sign(v)} dollars per gig`,
+  payPct: v => `${pct(v)} career pay`,
+  actions: v => `${sign(v)} action a day`,
+  bag: v => `${sign(v)} bag slots`,
+  rentCut: v => `rent ${v > 0 ? '-' : '+'}$${Math.abs(v)}`,
+  cha: v => `${sign(v)} Charisma`,
+  int: v => `${sign(v)} Intelligence`,
+  str: v => `${sign(v)} Strength`
+};
+const effectText = (fx = {}) => [
+  ...Object.entries(fx.odds || {}).map(([a, d]) => `${pct(d)} ${AREAS[a] ? AREAS[a].label.toLowerCase() : a} odds`),
+  ...Object.entries(fx).filter(([k]) => FX_TEXT[k]).map(([k, v]) => FX_TEXT[k](v))
+].join(', ');
+
+const emptyGear = () => Object.fromEntries(SLOTS.map(s => [s, null]));
+const equipped = () => (state.gear ? SLOTS.map(s => state.gear[s]).filter(Boolean) : []);
+const ownedItems = () => [...equipped(), ...state.bag];
+const bagSize = () => 6 + bonus().bag;
+const dayActions = () => 3 + bonus().actions;
+const sellValue = item => Math.max(1, Math.floor(item.price / 2));
+const failHope = n => n * (1 - Math.min(0.8, bonus().shield));
+const failStress = n => n * (1 - Math.min(0.8, bonus().calm));
+
+// Adds up everything you are wearing, plus any complete sets.
+function bonus() {
+  const total = { odds: {}, shield: 0, calm: 0, hopeDay: 0, stressDay: 0, moneyDay: 0, gigPay: 0, payPct: 0, actions: 0, bag: 0, rentCut: 0, cha: 0, int: 0, str: 0 };
+  const add = fx => Object.entries(fx).forEach(([k, v]) => {
+    if (k === 'odds') Object.entries(v).forEach(([a, d]) => { total.odds[a] = (total.odds[a] || 0) + d; });
+    else total[k] = (total[k] || 0) + v;
+  });
+  const worn = equipped();
+  worn.forEach(id => add(ITEMS[id].fx || {}));
+  SETS.forEach(set => { if (worn.filter(id => ITEMS[id].set === set.id).length >= set.need) add(set.fx); });
+  return total;
+}
+
+function consumeItem(id) {
+  const i = state.bag.indexOf(id);
+  if (i < 0) return false;
+  state.bag.splice(i, 1);
+  return true;
+}
+
+function loseItem() {
+  const id = rand(ownedItems());
+  const slot = SLOTS.find(s => state.gear[s] === id);
+  if (slot) state.gear[slot] = null; else consumeItem(id);
+  addLog(`Lost for good: ${ITEMS[id].name}.`);
+}
+
+function equip(id) {
+  const item = ITEMS[id];
+  let slot = item.slot;
+  if (slot === 'ring') slot = !state.gear.ringL ? 'ringL' : !state.gear.ringR ? 'ringR' : 'ringL';
+  consumeItem(id);
+  const old = state.gear[slot];
+  state.gear[slot] = id;
+  if (old) state.bag.push(old);
+  addLog(`You put on the ${item.name}.`, 'neutral');
+  updateUI();
+}
+
+function unequip(slot) {
+  if (state.bag.length >= bagSize()) { addLog('Your bag is full. Sell something first.', 'neutral'); return updateUI(); }
+  state.bag.push(state.gear[slot]);
+  state.gear[slot] = null;
+  updateUI();
+}
+
+function sell(id) {
+  const item = ITEMS[id];
+  consumeItem(id);
+  state.money += sellValue(item);
+  addLog(`Sold the ${item.name} for $${sellValue(item)}.`, 'neutral');
+  updateUI();
+}
+
+function useItem(id) {
+  const item = ITEMS[id], u = item.use;
+  consumeItem(id);
+  if (u.actions) state.actionsLeft += u.actions;
+  if (u.hopeNext) state.next.hope += u.hopeNext;
+  if (u.rentNext) state.next.rent += u.rentNext;
+  if (u.crypto) state.crypto = true;
+  state.hope = Math.min(100, state.hope + (u.h || 0));
+  state.stress = clamp(state.stress + (u.s || 0));
+  state.money = Math.max(0, state.money + (u.m || 0));
+  addLog(`You use the ${item.name}.`, 'neutral');
+  if (u.gamble) {
+    const hit = Math.random() < u.gamble[0];
+    if (hit) state.money += u.gamble[1];
+    addLog(hit ? `The ticket hits. +$${u.gamble[1]}.` : 'Not a winner. Mildly educational.', hit ? 'day' : 'neutral');
+  }
+  if (state.hope <= 0) endGame(); else updateUI();
+}
+
+function showItem(id, slot) {
+  if (pending) return;
+  const item = ITEMS[id];
+  const set = SETS.find(s => s.id === item.set);
+  const text = [item.desc, effectText(item.fx), set && `${set.name}: wear ${set.need} pieces for ${effectText(set.fx)}.`].filter(Boolean).join('\n');
+  const buttons = [];
+  if (slot) buttons.push(['Take it off', () => unequip(slot)]);
+  else {
+    if (item.slot !== 'use') buttons.push(['Wear it', () => equip(id)]);
+    else if (!item.auto) buttons.push(['Use it', () => useItem(id)]);
+    buttons.push([`Sell for $${sellValue(item)}`, () => sell(id)]);
+  }
+  buttons.push(['Close', () => {}]);
+  modal(text, buttons, item.name.toUpperCase());
+}
+
+// ----- Flea market: new stock every day, 4 regular items and sometimes a back-alley one.
+function stockMarket() {
+  if (state.shop.day === state.day) return;
+  const ids = Object.keys(ITEMS);
+  const picks = ids.filter(id => ITEMS[id].tier === 'shop').sort(() => Math.random() - 0.5).slice(0, 4);
+  if (Math.random() < 0.5) picks.push(rand(ids.filter(id => ITEMS[id].tier === 'sketchy')));
+  state.shop = { day: state.day, stock: picks.map(id => ({ id, price: Math.max(1, Math.round(ITEMS[id].price * (0.8 + Math.random() * 0.5))) })) };
+}
+
+function openMarket() {
+  if (pending) return;
+  stockMarket();
+  const { stock } = state.shop;
+  const lines = stock.map(s => `${ITEMS[s.id].name} · $${s.price}\n${[effectText(ITEMS[s.id].fx), ITEMS[s.id].desc].filter(Boolean).join(' · ')}`);
+  const text = `You have $${Math.floor(state.money)}. Bag ${state.bag.length}/${bagSize()}.\n\n${lines.join('\n\n') || 'Sold out. Come back tomorrow.'}`;
+  const buttons = stock.map(s => [`Buy ${ITEMS[s.id].name} ($${s.price})`, () => buy(s)]);
+  buttons.push(['Leave', updateUI]);
+  modal(text, buttons, 'FLEA MARKET');
+}
+
+function buy(entry) {
+  const item = ITEMS[entry.id];
+  if (state.money < entry.price) addLog(`You can’t afford the ${item.name}.`, 'neutral');
+  else if (state.bag.length >= bagSize()) addLog('Your bag is full. Sell or wear something first.', 'neutral');
+  else {
+    state.money -= entry.price;
+    state.bag.push(entry.id);
+    state.shop.stock = state.shop.stock.filter(s => s !== entry);
+    addLog(`Bought the ${item.name} for $${entry.price}.`, 'neutral');
+  }
+  updateUI();
+  openMarket();
+}
+
+// ----- Scavenging: costs an action. Finds, pocket change, junk or a mishap.
+function scavenge() {
+  const roll = Math.random() - (bonus().odds.scavenge || 0);
+  state.hope -= 1 + Math.random() * 2;
+  if (roll < 0.32) {
+    const id = rand(Object.entries(ITEMS).flatMap(([k, it]) => Array(it.tier === 'sketchy' ? 1 : 3).fill(k)));
+    if (state.bag.length >= bagSize()) addLog(`You spot a ${ITEMS[id].name}, but your bag is full.`, 'neutral');
+    else {
+      state.bag.push(id);
+      state.hope += 4;
+      addLog(`Found: ${ITEMS[id].name}. ${ITEMS[id].desc}`, 'day');
+    }
+  } else if (roll < 0.62) {
+    const cash = 2 + rnd(9);
+    state.money += cash;
+    addLog(`${rand(SCAVENGE.coins)} +$${cash}.`, 'neutral');
+  } else if (roll < 0.82) {
+    state.stress = clamp(state.stress + 3);
+    addLog(rand(SCAVENGE.junk), 'neutral');
+  } else {
+    state.hope -= 3;
+    state.stress = clamp(state.stress + 6);
+    addLog(rand(SCAVENGE.mishap));
+  }
+}
+
+function drawGear() {
+  gearSlotsEl.innerHTML = '';
+  SLOTS.forEach(slot => {
+    const id = state.gear[slot];
+    const b = document.createElement('button');
+    b.className = id ? 'slot' : 'slot empty';
+    b.innerHTML = `<span class="slot-name">${SLOT_LABEL[slot]}</span>${id ? ITEMS[id].name : 'Empty'}`;
+    b.onclick = () => id && showItem(id, slot);
+    gearSlotsEl.appendChild(b);
+  });
+  bagEl.innerHTML = '';
+  state.bag.forEach(id => {
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.textContent = ITEMS[id].name;
+    b.onclick = () => showItem(id);
+    bagEl.appendChild(b);
+  });
+  bagCountEl.textContent = `Bag ${state.bag.length}/${bagSize()}`;
+  const worn = equipped();
+  setsEl.innerHTML = SETS.map(set => {
+    const n = worn.filter(id => ITEMS[id].set === set.id).length;
+    return `<span class="goal${n >= set.need ? ' on' : ''}">${set.name} ${Math.min(n, set.need)}/${set.need}</span>`;
+  }).join('');
+  marketBtn.textContent = state.shop.day === state.day ? 'Market' : 'Market •';
+}
+
+// Dev check: warns about unknown slots or effect names in items.
+function validateItems() {
+  const known = ['odds', ...Object.keys(FX_TEXT)];
+  for (const [id, it] of Object.entries(ITEMS)) {
+    if (![...SLOTS, 'ring', 'use'].includes(it.slot)) console.warn(`Item "${id}": unknown slot "${it.slot}"`);
+    Object.keys(it.fx || {}).forEach(k => { if (!known.includes(k)) console.warn(`Item "${id}": unknown effect "${k}"`); });
+    if (it.set && !SETS.some(s => s.id === it.set)) console.warn(`Item "${id}": unknown set "${it.set}"`);
+  }
+}
+validateItems();
 
 // ===== Saving =====
 // The current run autosaves in this browser (localStorage). The best finished runs are kept too.
@@ -838,6 +1095,7 @@ actionButtons.forEach(btn => {
 endDayBtn.addEventListener('click', endDayEarly);
 restartBtn.addEventListener('click', reset);
 document.getElementById('runsBtn').addEventListener('click', showBestRuns);
+marketBtn.addEventListener('click', openMarket);
 document.getElementById('newRunBtn').addEventListener('click', () => {
   if (pending) return;
   modal('Abandon this run? Your best runs are kept.', [['Start over', reset], ['Keep playing', () => {}]]);
@@ -874,4 +1132,4 @@ function validateContent() {
 }
 validateContent();
 
-export { state, doAction, endDayEarly, reset };
+export { state, doAction, endDayEarly, reset, bonus, openMarket, useItem, payRent, showItem };

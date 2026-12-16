@@ -369,7 +369,8 @@ export const DISASTERS = [
   ['money', 'Your bank “updates its systems.” Half your money does not survive.'],
   ['house', 'A sinkhole takes your house. Insurance calls it “an act of ground.”'],
   ['skill', 'You wake up and forget something you were good at.'],
-  ['gym', 'You sneeze and pull everything.']
+  ['gym', 'You sneeze and pull everything.'],
+  ['gear', 'A raccoon moves into your bag. It leaves with your best item.']
 ];
 
 // How dumb a choice is, for the obituary. The highest score becomes the dumbest moment.
@@ -895,3 +896,60 @@ export const STARTERS = [
   'karaoke',
   'exposure'
 ];
+
+// Items. slot: head, chest, pants, feet, neck, ring (either hand) or use (consumable).
+// tier: shop (market and finds), sketchy (back-alley market slot and rare finds), find (finds only).
+// fx: bonuses while worn (odds by area, also all and scavenge). use: effect of a consumable. auto: used by itself.
+// set: pieces of the same set give a bonus when enough are worn (see SETS).
+export const ITEMS = {
+  fresh_cut: { name: 'Fresh Haircut', slot: 'head', tier: 'shop', price: 20, desc: 'You look like you have it together.', fx: { odds: { job: 0.03, date: 0.04 }, stressDay: 1 } },
+  beanie: { name: 'Beanie of Resolve', slot: 'head', tier: 'shop', price: 12, desc: 'Warm. Slightly motivational.', fx: { calm: 0.25 } },
+  headset: { name: 'Gaming Headset', slot: 'head', tier: 'shop', price: 35, desc: 'Chat is quiet. Chat is always quiet.', fx: { odds: { skill: 0.06, biz: 0.04, social: -0.05 } } },
+  hardhat: { name: 'Hard Hat', slot: 'head', tier: 'shop', price: 18, desc: 'Nobody questions a hard hat.', fx: { gigPay: 6 }, set: 'worker' },
+  headlamp: { name: 'Headlamp', slot: 'head', tier: 'shop', price: 16, desc: 'For dumpsters after dark.', fx: { odds: { scavenge: 0.12 } } },
+  blazer: { name: 'Thrifted Blazer', slot: 'chest', tier: 'shop', price: 25, desc: 'The shoulders belong to someone taller.', fx: { odds: { job: 0.06, date: 0.03 }, stressDay: 2 }, set: 'office' },
+  gym_tank: { name: 'Gym Tank', slot: 'chest', tier: 'shop', price: 15, desc: 'Sleeves are a state of mind.', fx: { odds: { gym: 0.06 } }, set: 'gym' },
+  hoodie: { name: 'Hoodie of Giving Up', slot: 'chest', tier: 'shop', price: 10, desc: 'Soft. Defeated. Comfortable.', fx: { calm: 0.3, odds: { job: -0.04, date: -0.03 } } },
+  sweater: { name: 'Mom’s Sweater', slot: 'chest', tier: 'find', price: 12, desc: 'It smells like a sermon.', fx: { hopeDay: 2, odds: { family: 0.08, date: -0.02 } } },
+  vest: { name: 'Reflective Vest', slot: 'chest', tier: 'shop', price: 16, desc: 'Be seen. Be underpaid.', fx: { gigPay: 5 }, set: 'worker' },
+  slacks: { name: 'Dress Slacks', slot: 'pants', tier: 'shop', price: 22, desc: 'Pleated, for reasons.', fx: { odds: { job: 0.04 }, stressDay: 1 }, set: 'office' },
+  cargo: { name: 'Cargo Shorts', slot: 'pants', tier: 'shop', price: 12, desc: 'So many pockets. Nothing in them.', fx: { bag: 2 } },
+  gym_shorts: { name: 'Gym Shorts', slot: 'pants', tier: 'shop', price: 14, desc: 'Short enough to be a lifestyle.', fx: { odds: { gym: 0.05 } }, set: 'gym' },
+  pajamas: { name: 'Pajama Pants', slot: 'pants', tier: 'shop', price: 9, desc: 'Technically outside.', fx: { stressDay: -3, odds: { job: -0.03 } } },
+  loafers: { name: 'Loafers', slot: 'feet', tier: 'shop', price: 24, desc: 'They click authoritatively.', fx: { odds: { job: 0.04 } }, set: 'office' },
+  runners: { name: 'Running Shoes', slot: 'feet', tier: 'shop', price: 30, desc: 'You will not run in them.', fx: { odds: { gym: 0.05 }, stressDay: -1 }, set: 'gym' },
+  boots: { name: 'Steel-Toe Boots', slot: 'feet', tier: 'shop', price: 32, desc: 'Protects your toes and your gig rating.', fx: { gigPay: 6 }, set: 'worker' },
+  squeakers: { name: 'Squeaky Sneakers', slot: 'feet', tier: 'shop', price: 5, desc: 'They announce your arrival.', fx: { odds: { social: 0.04, date: -0.02 } } },
+  lanyard: { name: 'Lanyard', slot: 'neck', tier: 'shop', price: 6, desc: 'Visible proof of employment.', fx: { odds: { job: 0.04 } } },
+  tooth: { name: 'Lucky Tooth Necklace', slot: 'neck', tier: 'shop', price: 18, desc: 'Not yours.', fx: { shield: 0.15 } },
+  pendant: { name: 'Pendant of Mild Confidence', slot: 'neck', tier: 'shop', price: 40, desc: 'Works about 60% of the time.', fx: { cha: 1 } },
+  chain: { name: 'Chain of Easy Money', slot: 'neck', tier: 'sketchy', price: 30, desc: 'Free money. Terms apply daily.', fx: { moneyDay: 10, rentCut: -15 } },
+  tin_ring: { name: 'Tin Ring of Optimism', slot: 'ring', tier: 'shop', price: 8, desc: 'Turns your finger green. And your outlook, a little.', fx: { hopeDay: 1 } },
+  class_ring: { name: 'Class Ring', slot: 'ring', tier: 'shop', price: 20, desc: 'The peak of your life.', fx: { odds: { job: 0.03, skill: 0.04 } } },
+  signet: { name: 'Signet of Spreadsheets', slot: 'ring', tier: 'shop', price: 35, desc: 'Seals documents. Nobody asked.', fx: { int: 1 } },
+  promise_ring: { name: 'Promise Ring', slot: 'ring', tier: 'shop', price: 30, desc: 'Sparkly commitment issues.', fx: { odds: { date: 0.05, social: -0.02 } } },
+  diamond: { name: 'Pawn Shop Diamond', slot: 'ring', tier: 'shop', price: 60, desc: 'Sparkles. Possibly glass.', fx: { moneyDay: 4, odds: { date: 0.03 } } },
+  weighted_ring: { name: 'Weighted Ring', slot: 'ring', tier: 'shop', price: 15, desc: 'Heavy. Great for finger gains.', fx: { str: 1 } },
+  hustle_ring: { name: 'Ring of Hustle', slot: 'ring', tier: 'sketchy', price: 30, desc: 'It whispers about grinding. It never sleeps.', fx: { odds: { biz: 0.1, job: 0.05 }, stressDay: 4, hopeDay: -2 } },
+  energy: { name: 'Energy Drink', slot: 'use', tier: 'shop', price: 4, desc: '+1 action today. -8 Hope tomorrow.', use: { actions: 1, hopeNext: -8 } },
+  noodles: { name: 'Instant Noodles', slot: 'use', tier: 'shop', price: 3, desc: '-15 Stress, +3 Hope. Sodium happens.', use: { s: -15, h: 3 } },
+  scratcher: { name: 'Scratch Ticket', slot: 'use', tier: 'shop', price: 5, desc: '10% chance of $150. Otherwise a lesson.', use: { gamble: [0.1, 150] } },
+  overdraft: { name: 'Overdraft Coupon', slot: 'use', tier: 'shop', price: 25, desc: 'Covers one missed rent. Used automatically.', auto: 'rent' },
+  apology: { name: '2 AM Apology Text', slot: 'use', tier: 'shop', price: 6, desc: 'Re-rolls one failed date or friend attempt. Used automatically.', auto: 'reroll' },
+  bnpl: { name: 'Pay Later Card', slot: 'use', tier: 'sketchy', price: 5, desc: 'Instant +$150. Your next rent bill is $80 higher.', use: { m: 150, rentNext: 80 } },
+  crypto: { name: 'Crypto Course', slot: 'use', tier: 'sketchy', price: 40, desc: '-15 Hope now. Every day: 20% chance of +$100, 8% chance it all crashes to $0.', use: { h: -15, crypto: true } }
+};
+
+// Set bonuses: wear this many pieces of one set to get fx.
+export const SETS = [
+  { id: 'office', name: 'Business Casual', need: 3, fx: { odds: { job: 0.08 }, payPct: 0.2 } },
+  { id: 'gym', name: 'Gym Rat', need: 3, fx: { odds: { gym: 0.08 }, str: 1 } },
+  { id: 'worker', name: 'Honest Work', need: 3, fx: { gigPay: 8, calm: 0.2 } }
+];
+
+// Scavenging flavor.
+export const SCAVENGE = {
+  coins: ['Down the back of a bus seat:', 'Under a vending machine:', 'In a fountain you had no business reaching into:', 'A tip jar left unattended:'],
+  junk: ['You find a single left glove and a lot of regret.', 'A box of mismatched cables. None of them fit anything.', 'Someone threw away a perfectly good Tuesday. Not for you.', 'It is just wet cardboard. It was always wet cardboard.'],
+  mishap: ['A man guarding a dumpster yells at you in a language you almost understand.', 'You get your head stuck. A stranger helps. You both pretend it did not happen.', 'A raccoon wins the argument.', 'The dumpster lid closes. Slowly. On your ambition.']
+};
