@@ -1,5 +1,5 @@
 // Fail Life game logic. Text, storylines and tables live in content.js.
-import { FAIL, BIZ_OP_FAIL, DAY_END, SOCIAL_POSTS, CAST, REACT, AREAS, CAREER, PAY, MAX, STAGE_MSG, PROMO_FAIL, DATE_FAIL, WEIGHT, DISASTERS, DUMB, EVENTS, STARTERS, ITEMS, SETS, SCAVENGE } from './content.js';
+import { FAIL, BIZ_OP_FAIL, DAY_END, SOCIAL_POSTS, CAST, REACT, AREAS, CAREER, PAY, MAX, STAGE_MSG, PROMO_FAIL, DATE_FAIL, WEIGHT, DISASTERS, DUMB, EVENTS, STARTERS, ITEMS, SETS, SCAVENGE, APPROACHES } from './content.js';
 // special skill outcome handled in code (biz op drain)
 
 // Social media style posts
@@ -462,14 +462,16 @@ const skillEl = document.getElementById('skillVal');
 const houseBtn = document.querySelector('[data-act="house"]');
 const yearDone = () => state.day - state.steadySince >= 12; // 1 game year = 12 days
 
-function odds(type) {
+function odds(type, ap) {
   let chance = 0.05;
   if (type === 'job') chance = [.14, .10, .07, .05, .035][state.lv.job];
   if (type === 'date') chance = [.16, .11, .08, .06][state.lv.date];
   if (type === 'skill') chance = 0.15;
   const [c, i, t] = WEIGHT[type];
   const b = bonus();
-  return chance + 0.025 * (state.miss[type] || 0) + c * (state.sk.cha + b.cha) + i * (state.sk.int + b.int) + t * (state.sk.str + b.str) + (b.odds[type] || 0) + (b.odds.all || 0);
+  const extra = ap ? (ap.odds || 0) + (ap.scale ? ap.scale[1] * (state.sk[ap.scale[0]] + b[ap.scale[0]]) : 0) : 0;
+  const total = chance + 0.025 * (state.miss[type] || 0) + c * (state.sk.cha + b.cha) + i * (state.sk.int + b.int) + t * (state.sk.str + b.str) + (b.odds[type] || 0) + (b.odds.all || 0) + extra;
+  return Math.max(0.01, Math.min(0.95, total));
 }
 
 function modal(text, buttons, title = 'LIFE HAPPENS') {
@@ -533,10 +535,16 @@ function disaster() {
   modal(text, [['Of course', updateUI]]);
 }
 
-function doAction(type) {
+function doAction(type, approach) {
   if (!state.alive || state.actionsLeft <= 0 || pending) return;
   state.last[type] = state.day;
   tickClock(120 + rnd(120)); // each action takes a couple of hours
+  currentRisk = (approach && approach.risk) || 1;
+  if (approach) {
+    state.money -= approach.cost || 0;
+    state.stress = clamp(state.stress + (approach.stress || 0));
+    addLog(`You go with “${approach.label}.”`, 'neutral');
+  }
   const lv = state.lv;
   const spend = () => { state.actionsLeft--; state.attempts++; };
   const finish = () => {
@@ -587,10 +595,10 @@ function doAction(type) {
 
   const miss = state.miss[type] || 0;
   const canWin = type === 'skill' || lv[type] < MAX[type];
-  let rolled = canWin && Math.random() < odds(type);
+  let rolled = canWin && Math.random() < odds(type, approach);
   if (canWin && !rolled && (type === 'date' || type === 'social') && consumeItem('apology')) {
     addLog('You send the 2 AM apology text. Round two.', 'neutral');
-    rolled = Math.random() < odds(type);
+    rolled = Math.random() < odds(type, approach);
   }
   if (rolled) {
     spend();
@@ -688,10 +696,17 @@ function updateUI() {
   goalsEl.innerHTML = rows.map(([title, chips]) => `<div class="goal-row"><b>${title}</b>${chips
     .map(([text, on]) => `<span class="goal${on ? ' on' : ''}">${text}</span>`).join('')}</div>`).join('');
 
-  const label = (act, text) => { document.querySelector(`[data-act="${act}"]`).textContent = text; };
-  label('job', !lv.job ? 'Apply for Job' : lv.job < 5 ? `Go for ${CAREER[lv.job]}` : 'Run the Company');
-  label('date', ['Ask Someone Out', 'Make It Official', 'Go Steady',
-    yearDone() ? 'Propose' : `Date Night (${state.day - state.steadySince}/12)`, 'Date Night'][lv.date]);
+  const names = {
+    job: !lv.job ? 'Apply for Job' : lv.job < 5 ? `Go for ${CAREER[lv.job]}` : 'Run the Company',
+    date: ['Ask Someone Out', 'Make It Official', 'Go Steady',
+      yearDone() ? 'Propose' : `Date Night (${state.day - state.steadySince}/12)`, 'Date Night'][lv.date],
+    biz: 'Start a Side Hustle', gym: 'Go to the Gym', social: 'Try to Make a Friend', skill: 'Learn a New Skill', family: 'Call Mom'
+  };
+  Object.entries(names).forEach(([act, text]) => {
+    const rolls = act === 'skill' || (lv[act] < MAX[act] && !(act === 'date' && (lv.date === 4 || (lv.date === 3 && !yearDone()))));
+    const chance = rolls ? `<span class="odds">${Math.round(odds(act) * 100)}%</span>` : '';
+    document.querySelector(`[data-act="${act}"]`).innerHTML = text + chance;
+  });
   houseBtn.textContent = state.house ? 'Homeowner' : 'Buy a House ($1,500)';
   houseBtn.disabled = houseBtn.disabled || state.house || state.money < 1500;
 
@@ -794,8 +809,9 @@ const ownedItems = () => [...equipped(), ...state.bag];
 const bagSize = () => 6 + bonus().bag;
 const dayActions = () => 3 + bonus().actions;
 const sellValue = item => Math.max(1, Math.floor(item.price / 2));
-const failHope = n => n * (1 - Math.min(0.8, bonus().shield));
-const failStress = n => n * (1 - Math.min(0.8, bonus().calm));
+let currentRisk = 1; // set by the approach you pick; scales what failures cost
+const failHope = n => n * (1 - Math.min(0.8, bonus().shield)) * currentRisk;
+const failStress = n => n * (1 - Math.min(0.8, bonus().calm)) * currentRisk;
 
 // Adds up everything you are wearing, plus any complete sets.
 function bonus() {
@@ -984,6 +1000,35 @@ function validateItems() {
 }
 validateItems();
 
+// ===== Approaches =====
+// Area actions ask how you want to try. Each approach shows its odds and what it costs.
+Object.keys(APPROACHES).forEach(k => { if (!AREAS[k]) console.warn(`Approaches: unknown area "${k}"`); });
+const SKILL_NAME = { cha: 'Charisma', int: 'Intelligence', str: 'Strength' };
+
+function chooseAction(type) {
+  if (pending || !state.alive || state.actionsLeft <= 0) return;
+  const lv = state.lv;
+  const dateNight = type === 'date' && (lv.date === 4 || (lv.date === 3 && !yearDone()));
+  const rolls = APPROACHES[type] && (type === 'skill' || lv[type] < MAX[type]) && !dateNight;
+  if (rolls) showApproaches(type); else doAction(type);
+}
+
+function showApproaches(type) {
+  const note = ap => [
+    ap.risk > 1 ? 'Failing hurts more.' : ap.risk < 1 ? 'Failing hurts less.' : '',
+    ap.stress ? `+${ap.stress} Stress.` : '',
+    ap.scale ? `Scales with ${SKILL_NAME[ap.scale[0]]}.` : ''
+  ].filter(Boolean).join(' ');
+  const lines = APPROACHES[type].map(ap => `${ap.label}: ${[ap.desc, note(ap)].filter(Boolean).join(' ')}`);
+  const buttons = APPROACHES[type].map(ap => {
+    const label = `${ap.label} · ${Math.round(odds(type, ap) * 100)}%${ap.cost ? ` · $${ap.cost}` : ''}`;
+    const go = state.money >= (ap.cost || 0) ? () => doAction(type, ap) : () => addLog(`You can’t afford “${ap.label}.”`, 'neutral');
+    return [label, go];
+  });
+  buttons.push(['Never mind', () => {}]);
+  modal(`${lines.join('\n')}\n\nYou have $${Math.floor(state.money)}.`, buttons, 'HOW DO YOU TRY?');
+}
+
 // ===== Saving =====
 // The current run autosaves in this browser (localStorage). The best finished runs are kept too.
 const RUN_KEY = 'failLife.run';
@@ -1089,7 +1134,7 @@ scheduleAmbientPost();
 
 // wire buttons
 actionButtons.forEach(btn => {
-  btn.addEventListener('click', () => doAction(btn.dataset.act));
+  btn.addEventListener('click', () => chooseAction(btn.dataset.act));
 });
 
 endDayBtn.addEventListener('click', endDayEarly);
@@ -1132,4 +1177,4 @@ function validateContent() {
 }
 validateContent();
 
-export { state, doAction, endDayEarly, reset, bonus, openMarket, useItem, payRent, showItem };
+export { state, doAction, endDayEarly, reset, bonus, openMarket, useItem, payRent, showItem, chooseAction, odds };
