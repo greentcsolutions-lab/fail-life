@@ -25,8 +25,9 @@
     .slot.empty { @apply text-muted/60 hover:border-line; }
     .slot-name { @apply block text-[9.5px] uppercase tracking-wider text-muted; }
     .odds { @apply mt-0.5 block text-[11px] font-medium text-hope; }
+    .odds.max { @apply text-muted; }
     .chip { @apply rounded-md border border-line bg-[#252930] px-2 py-1 text-[12px] hover:bg-[#2e333c]; }
-    .action { @apply rounded-lg border border-line bg-panel px-2 py-3 text-[13.5px] font-semibold transition hover:-translate-y-px hover:border-accent hover:bg-[#22262f] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0 disabled:hover:border-line disabled:hover:bg-panel; }
+    .action { -webkit-touch-callout: none; @apply select-none touch-manipulation rounded-lg border border-line bg-panel px-2 py-3 text-[13.5px] font-semibold transition hover:-translate-y-px hover:border-accent hover:bg-[#22262f] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0 disabled:hover:border-line disabled:hover:bg-panel; }
     .ctrl { @apply flex-1 rounded-lg border border-line bg-[#252930] px-3 py-2.5 text-[13px] font-semibold hover:bg-[#2e333c] disabled:cursor-not-allowed disabled:opacity-45; }
     .stat-label { @apply text-[11px] uppercase tracking-wider text-muted; }
     .stat-value { @apply text-[17px] font-semibold tabular-nums; }
@@ -115,9 +116,11 @@
         <button class="action col-span-2" data-act="house">Buy a House ($1,500)</button>
       </section>
 
+      <div id="actionTip" class="mb-3.5 min-h-[3.75rem] rounded-lg border border-line bg-[#15181e] px-3 py-2 text-[12.5px] leading-snug text-muted">Hover or press and hold an action to see what it can give.</div>
+
       <div class="flex gap-2.5"><button id="endDayBtn" class="ctrl">End Day Early</button><button id="marketBtn" class="ctrl">Market</button><button id="runsBtn" class="ctrl">Best Runs</button><button id="newRunBtn" class="ctrl">New Run</button></div>
       <p class="mt-2.5 text-center text-xs text-muted">3 actions per day. After the 3rd (or End Day), a new day begins.</p>
-      <p class="mt-2.5 text-center text-xs text-muted">Fail Life · v0.3.1</p>
+      <p class="mt-2.5 text-center text-xs text-muted">Fail Life · v0.3.2</p>
     </main>
 
     <!-- Timeline -->

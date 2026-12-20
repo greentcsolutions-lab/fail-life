@@ -953,3 +953,20 @@ export const SCAVENGE = {
   junk: ['You find a single left glove and a lot of regret.', 'A box of mismatched cables. None of them fit anything.', 'Someone threw away a perfectly good Tuesday. Not for you.', 'It is just wet cardboard. It was always wet cardboard.'],
   mishap: ['A man guarding a dumpster yells at you in a language you almost understand.', 'You get your head stuck. A stranger helps. You both pretend it did not happen.', 'A raccoon wins the argument.', 'The dumpster lid closes. Slowly. On your ambition.']
 };
+
+// Action info shown on hover or press and hold. Numbers are added by game.js.
+export const TIPS = {
+  job: 'A win gets you hired, then promoted. Each rank pays more per day and restores some Hope. A miss costs Hope and Stress.',
+  date: 'A win moves you to the next stage of love. Each stage gives +1 Hope a day. Go steady, last a year, then propose.',
+  biz: 'A win levels up your side hustle (max 3). Each level pays up to $12 extra every day.',
+  gym: 'A win adds a muscle level (max 5). Each level takes 4 Stress off every day, and bodybuilding shows can appear once you have muscle.',
+  social: 'A win adds a friend level (max 3). Each level gives +1 Hope and -2 Stress every day.',
+  skill: 'A win gives a skill point for Charisma, Intelligence or Strength. Careful: failed tries sometimes get you scammed out of most of your cash (needs $20+).',
+  family: 'A win adds a level (max 3). Each level means Mom covers one missed rent.',
+  gig: 'Guaranteed cash, no roll. Costs 9 Stress and a little Hope. Some gear raises the pay.',
+  rest: 'Takes 18 Stress off so you don’t burn out at 100. Costs 3 Hope because you feel behind.',
+  scavenge: 'Dig for items, spare change, junk or a mishap. Costs a little Hope. Some gear improves the odds.',
+  house: 'Buy a home for $1,500. Rent becomes a flat $40 mortgage.',
+  dateNight: 'A night out: -$15, -8 Stress, +3 Hope. No roll.',
+  maxed: 'Maxed out. There is nothing left to win here, so trying only costs Hope and Stress.'
+};

@@ -1,5 +1,5 @@
 // Fail Life game logic. Text, storylines and tables live in content.js.
-import { FAIL, BIZ_OP_FAIL, DAY_END, SOCIAL_POSTS, CAST, REACT, AREAS, CAREER, PAY, MAX, STAGE_MSG, PROMO_FAIL, DATE_FAIL, WEIGHT, DISASTERS, DUMB, EVENTS, STARTERS, ITEMS, SETS, SCAVENGE } from './content.js';
+import { FAIL, BIZ_OP_FAIL, DAY_END, SOCIAL_POSTS, CAST, REACT, AREAS, CAREER, PAY, MAX, STAGE_MSG, PROMO_FAIL, DATE_FAIL, WEIGHT, DISASTERS, DUMB, EVENTS, STARTERS, ITEMS, SETS, SCAVENGE, TIPS } from './content.js';
 // special skill outcome handled in code (biz op drain)
 
 // Social media style posts
@@ -689,16 +689,9 @@ function updateUI() {
   goalsEl.innerHTML = rows.map(([title, chips]) => `<div class="goal-row"><b>${title}</b>${chips
     .map(([text, on]) => `<span class="goal${on ? ' on' : ''}">${text}</span>`).join('')}</div>`).join('');
 
-  const names = {
-    job: !lv.job ? 'Apply for Job' : lv.job < 5 ? `Go for ${CAREER[lv.job]}` : 'Run the Company',
-    date: ['Ask Someone Out', 'Make It Official', 'Go Steady',
-      yearDone() ? 'Propose' : `Date Night (${state.day - state.steadySince}/12)`, 'Date Night'][lv.date],
-    biz: 'Start a Side Hustle', gym: 'Go to the Gym', social: 'Try to Make a Friend', skill: 'Learn a New Skill', family: 'Call Mom'
-  };
-  Object.entries(names).forEach(([act, text]) => {
-    const rolls = act === 'skill' || (lv[act] < MAX[act] && !(act === 'date' && (lv.date === 4 || (lv.date === 3 && !yearDone()))));
-    const chance = rolls ? `<span class="odds">${Math.round(odds(act) * 100)}%</span>` : '';
-    document.querySelector(`[data-act="${act}"]`).innerHTML = text + chance;
+  Object.entries(actionNames()).forEach(([act, text]) => {
+    const tag = actionTag(act);
+    document.querySelector(`[data-act="${act}"]`).innerHTML = text + (tag ? `<span class="odds${tag === 'MAX' ? ' max' : ''}">${tag}</span>` : '');
   });
   houseBtn.textContent = state.house ? 'Homeowner' : 'Buy a House ($1,500)';
   houseBtn.disabled = houseBtn.disabled || state.house || state.money < 1500;
@@ -992,6 +985,49 @@ function validateItems() {
 }
 validateItems();
 
+// ===== Action info =====
+// Every button keeps a tag: its odds, or what it does. Hover or press and hold to see what it can give.
+function canRoll(act) {
+  const lv = state.lv;
+  const dateNight = act === 'date' && (lv.date === 4 || (lv.date === 3 && !yearDone()));
+  return act === 'skill' || (lv[act] < MAX[act] && !dateNight);
+}
+
+function actionNames() {
+  const lv = state.lv;
+  return {
+    job: !lv.job ? 'Apply for Job' : lv.job < 5 ? `Go for ${CAREER[lv.job]}` : 'Run the Company',
+    date: ['Ask Someone Out', 'Make It Official', 'Go Steady',
+      yearDone() ? 'Propose' : `Date Night (${state.day - state.steadySince}/12)`, 'Date Night'][lv.date],
+    biz: 'Start a Side Hustle', gym: 'Go to the Gym', social: 'Try to Make a Friend', skill: 'Learn a New Skill', family: 'Call Mom',
+    gig: 'Work a Gig Shift', rest: 'Rest', scavenge: 'Scavenge'
+  };
+}
+
+function actionTag(act) {
+  const b = bonus();
+  if (act === 'rest') return '-18 Stress';
+  if (act === 'gig') return `$${14 + b.gigPay}-${28 + b.gigPay}`;
+  if (act === 'scavenge') return `${Math.round(Math.min(0.95, 0.32 + (b.odds.scavenge || 0)) * 100)}% find`;
+  if (act === 'date' && !canRoll('date')) return '-8 Stress';
+  if (canRoll(act)) return `${Math.round(odds(act) * 100)}%`;
+  return MAX[act] !== undefined ? 'MAX' : '';
+}
+
+function actionTip(act) {
+  const lv = state.lv;
+  const tag = actionTag(act);
+  const name = actionNames()[act] || 'Buy a House';
+  let text = TIPS[act] || '';
+  if (tag === 'MAX') text = TIPS.maxed;
+  if (act === 'date' && !canRoll('date')) text = TIPS.dateNight + (lv.date === 3 ? ' Once a year has passed, you can propose.' : '');
+  if (act === 'job' && !lv.job) text += ' A miss can still land a day of paid work.';
+  if (act === 'job' && lv.job < 5) text += ` Next: ${CAREER[lv.job]}, paying $${PAY[lv.job + 1]} a day.`;
+  if (act === 'date' && canRoll('date')) text += ` Next: ${LOVE_STAGES[lv.date + 1]}.`;
+  if (act === 'family') text += ` Bailouts you have now: ${lv.family}.`;
+  return `<span class="font-semibold text-[#e6e8ee]">${name}</span>${tag ? ` · ${tag}` : ''}<br>${text}`;
+}
+
 // ===== Saving =====
 // The current run autosaves in this browser (localStorage). The best finished runs are kept too.
 const RUN_KEY = 'failLife.run';
@@ -1096,8 +1132,31 @@ function scheduleAmbientPost() {
 scheduleAmbientPost();
 
 // wire buttons
+// Hover (mouse) or press and hold (touch) shows what an action can give.
+const tipEl = document.getElementById('actionTip');
+const TIP_DEFAULT = 'Hover or press and hold an action to see what it can give.';
+let holdTimer = null;
+let suppressClick = false;
+const showTip = act => { tipEl.innerHTML = actionTip(act); };
+const hideTip = () => { tipEl.textContent = TIP_DEFAULT; };
 actionButtons.forEach(btn => {
-  btn.addEventListener('click', () => doAction(btn.dataset.act));
+  const act = btn.dataset.act;
+  btn.addEventListener('mouseenter', () => showTip(act));
+  btn.addEventListener('focus', () => showTip(act));
+  btn.addEventListener('mouseleave', hideTip);
+  btn.addEventListener('blur', hideTip);
+  btn.addEventListener('touchstart', () => {
+    holdTimer = setTimeout(() => { suppressClick = true; showTip(act); }, 350);
+  }, { passive: true });
+  ['touchend', 'touchmove', 'touchcancel'].forEach(type => btn.addEventListener(type, () => {
+    clearTimeout(holdTimer);
+    if (suppressClick) setTimeout(() => { suppressClick = false; }, 400);
+  }, { passive: true }));
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+  btn.addEventListener('click', () => {
+    if (suppressClick) { suppressClick = false; return; } // a long press only shows the tip
+    doAction(act);
+  });
 });
 
 endDayBtn.addEventListener('click', endDayEarly);
@@ -1140,4 +1199,4 @@ function validateContent() {
 }
 validateContent();
 
-export { state, doAction, endDayEarly, reset, bonus, openMarket, useItem, payRent, showItem, odds };
+export { state, doAction, endDayEarly, reset, bonus, openMarket, useItem, payRent, showItem, odds, actionTip, actionTag };
