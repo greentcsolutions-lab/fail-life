@@ -364,7 +364,7 @@ export const WEIGHT = {
 
 // Random disasters: [what it hits, text]. They only hit things you have.
 export const DISASTERS = [
-  ['job', 'A meteor hits your desk. Only your desk. You are demoted.'],
+  ['job', 'A meteor hits your desk. Only your desk. The company “restructures” you out.'],
   ['date', 'Your partner moves to Portugal to “find themselves.”'],
   ['money', 'Your bank “updates its systems.” Half your money does not survive.'],
   ['house', 'A sinkhole takes your house. Insurance calls it “an act of ground.”'],
@@ -692,7 +692,7 @@ export const EVENTS = {
             skill: 'cha',
             pass: 'The room turns. You get the title.',
             passFx: { up: 'job' },
-            fail: '“Not a team player.” Demoted.',
+            fail: '“Not a team player.” You are let go.',
             failFx: { down: 'job', h: -8 }
           }
         }
@@ -777,7 +777,7 @@ export const EVENTS = {
             skill: 'cha',
             pass: 'They buy it.',
             passFx: { s: -5 },
-            fail: 'They do not buy it.',
+            fail: 'They do not buy it. They are done.',
             failFx: { down: 'date', h: -6 }
           }
         }
@@ -795,7 +795,7 @@ export const EVENTS = {
             skill: 'int',
             pass: 'He buys it. He likes you.',
             passFx: { h: 12 },
-            fail: 'He has follow-up questions.',
+            fail: 'He has follow-up questions. So does your partner, on the way home. It is over.',
             failFx: { down: 'date', h: -8 }
           }
         }
@@ -956,8 +956,8 @@ export const SCAVENGE = {
 
 // Action info shown on hover or press and hold. Numbers are added by game.js.
 export const TIPS = {
-  job: 'A win gets you hired, then promoted. Each rank pays more per day and restores some Hope. A miss costs Hope and Stress.',
-  date: 'A win moves you to the next stage of love. Each stage gives +1 Hope a day. Go steady, last a year, then propose.',
+  job: 'A win gets you hired, then promoted. Each rank pays more per day and restores some Hope. A miss costs Hope and Stress. Lose the job and you start over.',
+  date: 'A win moves you to the next stage of love. Each stage gives +1 Hope a day. Go steady, last a year, then propose. If it ends, you start over.',
   biz: 'A win levels up your side hustle (max 3). Each level pays up to $12 extra every day.',
   gym: 'A win adds a muscle level (max 5). Each level takes 4 Stress off every day, and bodybuilding shows can appear once you have muscle.',
   social: 'A win adds a friend level (max 3). Each level gives +1 Hope and -2 Stress every day.',
@@ -970,3 +970,10 @@ export const TIPS = {
   dateNight: 'A night out: -$15, -8 Stress, +3 Hope. No roll.',
   maxed: 'Maxed out. There is nothing left to win here, so trying only costs Hope and Stress.'
 };
+
+// Ending names for winning a run, by the day all goals were lit.
+export const ENDINGS = [
+  { until: 25, name: 'Overnight Success (Nobody Believes It)' },
+  { until: 40, name: 'Cinderella Story, With a Mortgage' },
+  { until: 9999, name: 'A Well-Earned Tuesday' }
+];

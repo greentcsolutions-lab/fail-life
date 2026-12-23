@@ -1,5 +1,5 @@
 // Fail Life game logic. Text, storylines and tables live in content.js.
-import { FAIL, BIZ_OP_FAIL, DAY_END, SOCIAL_POSTS, CAST, REACT, AREAS, CAREER, PAY, MAX, STAGE_MSG, PROMO_FAIL, DATE_FAIL, WEIGHT, DISASTERS, DUMB, EVENTS, STARTERS, ITEMS, SETS, SCAVENGE, TIPS } from './content.js';
+import { FAIL, BIZ_OP_FAIL, DAY_END, SOCIAL_POSTS, CAST, REACT, AREAS, CAREER, PAY, MAX, STAGE_MSG, PROMO_FAIL, DATE_FAIL, WEIGHT, DISASTERS, DUMB, EVENTS, STARTERS, ITEMS, SETS, SCAVENGE, TIPS, ENDINGS } from './content.js';
 // special skill outcome handled in code (biz op drain)
 
 // Social media style posts
@@ -314,12 +314,19 @@ function startRun() {
 
 // ===== v0.0.10: real wins, rent, life events =====
 
+// Losing a job or a partner means starting over, not one step back.
+function resetArea(k) {
+  state.lv[k] = 0;
+  state.miss[k] = 0;
+  if (k === 'date') state.steadySince = 0;
+}
+
 function apply(fx) {
   state.hope = Math.min(100, state.hope + (fx.h || 0));
   state.money = Math.max(0, state.money + (fx.m || 0));
   state.stress = clamp(state.stress + (fx.s || 0));
   if (fx.rent) state.rent += fx.rent;
-  if (fx.down && state.lv[fx.down] > 0) state.lv[fx.down]--;
+  if (fx.down && state.lv[fx.down] > 0) { if (fx.down === 'job' || fx.down === 'date') resetArea(fx.down); else state.lv[fx.down]--; }
   if (fx.up && !(fx.up === 'date' && state.lv.date >= 2)) win(fx.up); // no skipping to marriage
 }
 
@@ -525,10 +532,11 @@ function disaster() {
   const list = DISASTERS.filter(d => has(d[0]));
   if (!list.length) return;
   const [k, text] = rand(list);
-  if (k === 'money') { state.money = Math.floor(state.money / 2); state.goals.savings = false; }
+  if (k === 'money') { state.money = Math.floor(state.money / 2); }
   else if (k === 'house') { state.house = false; state.rent = 60; }
   else if (k === 'gear') loseItem();
   else if (k === 'skill') state.sk[rand(Object.keys(state.sk).filter(x => state.sk[x] > 0))]--;
+  else if (k === 'job' || k === 'date') resetArea(k);
   else state.lv[k]--;
   addLog(text);
   modal(text, [['Of course', updateUI]]);
@@ -623,6 +631,7 @@ function newDay() {
   state.money = Math.max(0, state.money + Math.round(PAY[L.job] * b.payPct) + b.moneyDay);
   state.hope = Math.min(100, state.hope + b.hopeDay + state.next.hope);
   state.next.hope = 0;
+  state.hope -= heat() * 1.5; // the world pushes back after a win
   state.stress = clamp(state.stress + b.stressDay);
   state.actionsLeft += b.actions;
   if (state.crypto) {
@@ -646,26 +655,28 @@ function advanceDay() {
   if (!quiet && state.stress < 100) {
     const roll = state.queue.some(q => q.day <= state.day) ? 1 : Math.random(); // due follow-ups go first
     if (state.lv.gym > 0 && roll < 0.12) competition();
-    else if (state.day > 4 && roll >= 0.12 && roll < 0.24) disaster();
+    else if (state.day > 4 && roll >= 0.12 && roll < Math.min(0.6, 0.24 + heat() * 0.04)) disaster();
     else nextEvent();
   }
   updateUI();
 };
 
-function endGame(reason) {
+function endGame(reason, how = reason ? 'evicted' : 'died') {
   finishRun();
   pending = false;
   eventBox.classList.remove('show');
   if (reason) overMsg.textContent = reason;
-  obituary(reason);
+  overTitle.textContent = how === 'retired' ? 'RETIRED' : 'OBITUARY';
+  obituary(how);
   clearRun();
-  if (recordRun()) overMsg.textContent = `New best run. ${overMsg.textContent}`;
+  if (recordRun(how)) overMsg.textContent = `New best run. ${overMsg.textContent}`;
 };
 
 function updateUI() {
   state.hope = Math.min(100, state.hope);
   drawStats();
   if (!state.lv) return;
+  if (heat()) dayEl.textContent = `${state.day} · Heat ${heat()}`;
   const lv = state.lv;
   if (state.money >= 1000) state.goals.savings = true;
   const peak = state.peak;
@@ -673,6 +684,7 @@ function updateUI() {
   peak.date = Math.max(peak.date, lv.date);
   peak.house = peak.house || state.house;
   peak.savings = peak.savings || state.goals.savings;
+  if (lv.date >= 3 && yearDone()) state.goals.steady = true;
 
   rentEl.textContent = `$${state.rent}${state.house ? ' mortgage' : ''} in ${Math.max(0, state.rentDay - state.day)}d` + (state.strikes ? ' (late once)' : '');
   builtEl.textContent = ['biz', 'gym', 'social', 'family'].filter(k => lv[k])
@@ -682,9 +694,9 @@ function updateUI() {
   skillEl.style.opacity = unlocked ? 1 : 0.4;
 
   const rows = [
-    ['Life', [['$1,000 saved', state.goals.savings], ['House', state.house], ['Champion', state.goals.trophy]]],
-    ['Love', [['Seeing someone', lv.date >= 1], ['Relationship', lv.date >= 2], ['Steady 1 year', lv.date >= 3 && yearDone()], ['Married', lv.date >= 4]]],
-    ['Career', CAREER.map((name, i) => [name, lv.job > i])]
+    ['Life', [['$1,000 saved', state.goals.savings], ['House', peak.house], ['Champion', state.goals.trophy]]],
+    ['Love', [['Seeing someone', peak.date >= 1], ['Relationship', peak.date >= 2], ['Steady 1 year', state.goals.steady || peak.date >= 4], ['Married', peak.date >= 4]]],
+    ['Career', CAREER.map((name, i) => [name, peak.job > i])]
   ];
   goalsEl.innerHTML = rows.map(([title, chips]) => `<div class="goal-row"><b>${title}</b>${chips
     .map(([text, on]) => `<span class="goal${on ? ' on' : ''}">${text}</span>`).join('')}</div>`).join('');
@@ -699,6 +711,7 @@ function updateUI() {
   if (!busy && !pending && state.alive) {
     if (state.stress >= 100) burnout();
     else if (state.unspent > 0) pickSkill();
+    else if (!state.won && allGoalsLit()) showWin();
   }
   drawGear();
   if (!busy && !pending && state.alive) saveRun();
@@ -709,13 +722,14 @@ function reset() {
   eventBox.classList.remove('show');
   startRun();
   const zero = () => Object.fromEntries(Object.keys(AREAS).map(k => [k, 0]));
-  Object.assign(state, { lv: zero(), miss: zero(), rent: 60, rentDay: 5, strikes: 0, queue: [], seen: [], sk: { cha: 0, int: 0, str: 0 }, unspent: 0, house: false, goals: { savings: false, trophy: false }, steadySince: 0, last: {}, gear: emptyGear(), bag: [], shop: { day: 0, stock: [] }, next: { hope: 0, rent: 0 }, crypto: false, dumb: { score: 0, text: '' }, peak: { job: 0, date: 0, house: false, savings: false } });
+  Object.assign(state, { lv: zero(), miss: zero(), rent: 60, rentDay: 5, strikes: 0, queue: [], seen: [], sk: { cha: 0, int: 0, str: 0 }, unspent: 0, house: false, goals: { savings: false, trophy: false }, steadySince: 0, last: {}, gear: emptyGear(), bag: [], shop: { day: 0, stock: [] }, next: { hope: 0, rent: 0 }, crypto: false, won: false, winDay: 0, heatFrom: null, ending: '', dumb: { score: 0, text: '' }, peak: { job: 0, date: 0, house: false, savings: false } });
   updateUI();
 };
 
 // ===== Obituary =====
 
 const copyBtn = document.getElementById('copyBtn');
+const overTitle = document.getElementById('overTitle');
 
 function note(score, text) {
   const d = state.dumb;
@@ -732,17 +746,21 @@ function addLog(text, type = 'fail') {
   note(score, text);
 };
 
-function obituary(reason) {
+function obituary(how) {
   const p = state.peak;
   const extras = [p.house && 'owned a house, briefly', p.savings && 'saved $1,000', state.goals.trophy && 'won a bodybuilding show'].filter(Boolean);
+  const days = `${state.day} day${state.day === 1 ? '' : 's'}`;
+  const tries = `${state.attempts} time${state.attempts === 1 ? '' : 's'}`;
   const lines = [
-    `Here lies a local optimist. Lasted ${state.day} day${state.day === 1 ? '' : 's'}, tried ${state.attempts} time${state.attempts === 1 ? '' : 's'}.`,
-    `Cause of death: ${reason ? 'eviction' : 'ran out of Hope'}.`,
+    how === 'retired' ? `Retired after ${days}, tried ${tries}.` : `Here lies a local optimist. Lasted ${days}, tried ${tries}.`,
+    how === 'retired' ? (state.won ? 'Left on top. Presumably.' : 'Left early. Nobody is sure why.')
+      : `Cause of death: ${how === 'evicted' ? 'eviction' : 'ran out of Hope'}.`,
+    state.won ? `Ending: ${state.ending}.${how === 'retired' ? '' : ` Then kept going for ${state.day - state.winDay} more days.`}` : '',
     `Career peak: ${p.job ? CAREER[p.job - 1] : 'never hired'}.`,
     `Love life: ${['nobody texted back', 'saw someone', 'had a relationship', 'went steady', 'got married'][p.date]}.`,
     extras.length ? `Also ${extras.join(', ')}.` : 'Survived by one dying plant.',
     `Dumbest moment: ${state.dumb.text || 'Nothing stood out. Somehow worse.'}`
-  ];
+  ].filter(Boolean);
   overStats.innerHTML = lines.map(l => `<div style="margin-bottom:8px">${l}</div>`).join('');
   state.obit = ['FAIL LIFE', ...lines].join('\n');
   copyBtn.textContent = 'Copy obituary';
@@ -1028,6 +1046,31 @@ function actionTip(act) {
   return `<span class="font-semibold text-[#e6e8ee]">${name}</span>${tag ? ` · ${tag}` : ''}<br>${text}`;
 }
 
+// ===== Winning =====
+// Light every goal and the run is won. You can retire (the run is saved as a win) or keep going,
+// where the world pushes back harder every couple of days.
+const allGoalsLit = () => state.goals.savings && state.peak.house && state.goals.trophy && state.peak.date >= 4 && state.peak.job >= 5;
+const heat = () => (state.heatFrom == null ? 0 : Math.floor((state.day - state.heatFrom) / 2));
+
+function showWin() {
+  state.won = true;
+  state.winDay = state.day;
+  state.ending = ENDINGS.find(e => state.day <= e.until).name;
+  addLog(`Every goal is lit. Ending: ${state.ending}.`, 'day');
+  modal(`${state.ending}\nDay ${state.day}, ${state.attempts} tries. Everything on the board is lit.\n\nRetire now and this run is saved as a win. Or keep playing: every couple of days the world pushes back harder, with more disasters and a growing daily Hope drain.`,
+    [['Retire (save this win)', retire], ['Keep playing (harder)', keepPlaying]], 'YOU DID IT');
+}
+
+function keepPlaying() {
+  state.heatFrom = state.day;
+  addLog('You keep going. The universe notices.', 'neutral');
+  updateUI();
+}
+
+function retire() {
+  endGame('You retire. Everyone assumes you had a plan.', 'retired');
+}
+
 // ===== Saving =====
 // The current run autosaves in this browser (localStorage). The best finished runs are kept too.
 const RUN_KEY = 'failLife.run';
@@ -1054,16 +1097,17 @@ function clearRun() {
 }
 
 // Files a finished run in the top 5. Returns true if it is the new best.
-function recordRun() {
+function recordRun(how) {
   if (state.recorded) return false;
   state.recorded = true;
   const p = state.peak;
   const run = {
     days: state.day, tries: state.attempts, score: p.job + p.date,
-    career: p.job ? CAREER[p.job - 1] : 'Never hired', love: LOVE_STAGES[p.date], dumb: state.dumb.text
+    career: p.job ? CAREER[p.job - 1] : 'Never hired', love: LOVE_STAGES[p.date], dumb: state.dumb.text,
+    won: state.won, winDay: state.winDay, ending: state.ending, how
   };
   const runs = (store.get(BEST_KEY) || []).concat(run)
-    .sort((a, b) => b.days - a.days || b.score - a.score).slice(0, 5);
+    .sort((a, b) => (b.won ? 1 : 0) - (a.won ? 1 : 0) || (a.won ? a.winDay - b.winDay : 0) || b.days - a.days || b.score - a.score).slice(0, 5);
   store.set(BEST_KEY, runs);
   return runs[0] === run;
 }
@@ -1071,9 +1115,12 @@ function recordRun() {
 function showBestRuns() {
   if (pending) return;
   const runs = store.get(BEST_KEY) || [];
+  const head = r => r.won
+    ? `${r.ending} · won on day ${r.winDay} · ${r.how === 'retired' ? 'retired' : 'lasted'} to day ${r.days}`
+    : `${r.days} days · ${r.career} · ${r.love}${r.how === 'retired' ? ' · retired' : ''}`;
   const clip = t => !t ? 'Nothing stood out.' : t.length > 90 ? t.slice(0, 90) + '…' : t;
   const text = runs.length
-    ? runs.map((r, i) => `${i + 1}. ${r.days} days · ${r.career} · ${r.love}\n${clip(r.dumb)}`).join('\n\n')
+    ? runs.map((r, i) => `${i + 1}. ${head(r)}\n${clip(r.dumb)}`).join('\n\n')
     : 'No finished runs yet. Go fail something.';
   modal(text, [['Close', () => {}]], 'BEST RUNS');
 }
@@ -1165,7 +1212,7 @@ document.getElementById('runsBtn').addEventListener('click', showBestRuns);
 marketBtn.addEventListener('click', openMarket);
 document.getElementById('newRunBtn').addEventListener('click', () => {
   if (pending) return;
-  modal('Abandon this run? Your best runs are kept.', [['Start over', reset], ['Keep playing', () => {}]]);
+  modal('Retire to save this run in Best Runs, or start over without saving it?', [['Retire (save this run)', retire], ['Start over (not saved)', reset], ['Keep playing', () => {}]]);
 });
 
 // start
@@ -1199,4 +1246,4 @@ function validateContent() {
 }
 validateContent();
 
-export { state, doAction, endDayEarly, reset, bonus, openMarket, useItem, payRent, showItem, odds, actionTip, actionTag };
+export { state, doAction, endDayEarly, reset, bonus, openMarket, useItem, payRent, showItem, odds, actionTip, actionTag, retire, keepPlaying, heat, allGoalsLit, disaster, apply };
